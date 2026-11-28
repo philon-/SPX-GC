@@ -6,7 +6,7 @@ const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { startServer } = require('./helpers/spx-server');
+const { startServer, waitFor } = require('./helpers/spx-server');
 const { companionAction } = require('./helpers/companion');
 
 const FILE = 'MyFirstProject/MyFirstRundown';
@@ -182,7 +182,8 @@ describe('controlRundownItemByID with the rundown open in a controller', () => {
     assert.equal((await stopped).webplayout, '5');
     assert.equal((await uiStop).itemID, AUTO_OUT_ITEM);
     assert.equal((await memoryItem(AUTO_OUT_ITEM)).onair, 'false');
-    assert.equal(onair(spx, AUTO_OUT_ITEM), 'false');
+    // The stop is sent to renderers before it is saved to the file.
+    await waitFor(() => onair(spx, AUTO_OUT_ITEM) === 'false', 'the auto-out saved to the file');
   });
 
   it('plays another rundown from its file without touching the open one', async () => {

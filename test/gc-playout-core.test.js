@@ -88,7 +88,11 @@ describe('POST /gc/playout core behaviour', () => {
 
   it('that auto-out is cancelled by a stop', async () => {
     assert.equal((await playout({ epoch: OUT3000, command: 'play', forceFileReadOnce: true })).status, 200);
+    // The stop's own stopTemplate can arrive after its HTTP response; take
+    // it before collecting, so that only an auto-out would be counted.
+    const ownStop = spx.listener.next('SPXMessage2Client', (d) => d.spxcmd === 'stopTemplate' && d.webplayout === '5');
     assert.equal((await playout({ epoch: OUT3000, command: 'stop' })).status, 200);
+    await ownStop;
     const later = await spx.listener.collect('SPXMessage2Client', 3500);
     assert.deepEqual(later.filter((d) => d.spxcmd === 'stopTemplate'), [], 'no auto-out after the stop');
   });

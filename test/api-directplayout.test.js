@@ -64,8 +64,10 @@ describe('directplayout', () => {
   });
 
   it('cleans up values like rundown item values', async () => {
-    const web = spx.listener.next('SPXMessage2Client', (d) => d.spxcmd === 'playTemplate');
-    const res = await direct(spx, play({ DataFields: [{ field: 'f0', value: 'Dana "D" <Scully>' }] }));
+    // Own web layer: the playTemplate of the previous test can still arrive
+    // after its HTTP response (separate connections), and must not match.
+    const web = spx.listener.next('SPXMessage2Client', (d) => d.spxcmd === 'playTemplate' && d.webplayout === '6');
+    const res = await direct(spx, play({ webplayoutLayer: '6', DataFields: [{ field: 'f0', value: 'Dana "D" <Scully>' }] }));
     assert.equal(res.status, 200);
     assert.deepEqual((await web).fields, [{ f0: 'Dana &quot;D&quot; &lt;Scully&gt;' }]);
   });

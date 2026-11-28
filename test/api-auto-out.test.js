@@ -87,7 +87,11 @@ describe('auto-out without a controller', () => {
     writeRundown(spx, 800);
     assert.equal((await control(spx, 'play')).status, 200);
     await sleep(200);
+    // The stop's own stopTemplate can arrive after its HTTP response; take
+    // it before collecting, so that only an auto-out would be counted.
+    const ownStop = spx.listener.next('SPXMessage2Client', (d) => d.spxcmd === 'stopTemplate');
     assert.equal((await controllerPlayout(spx, 'stop')).status, 200);
+    await ownStop;
     assert.equal((await controllerPlayout(spx, 'play')).status, 200);
     // The controller runs its own timer for its play; the API's must be gone.
     const stops = (await spx.listener.collect('SPXMessage2Client', 1200)).filter((d) => d.spxcmd === 'stopTemplate');

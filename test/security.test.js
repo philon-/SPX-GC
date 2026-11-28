@@ -8,7 +8,7 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const { io } = require('socket.io-client');
-const { startServer } = require('./helpers/spx-server');
+const { startServer, waitFor } = require('./helpers/spx-server');
 
 const EVIL = 'http://evil.example';
 
@@ -252,10 +252,15 @@ describe('Login', () => {
   });
 
   it('keeps API keys out of the access log', async () => {
-    await fetch(`${spx.baseUrl}/api/v1/item/play?apikey=secret`);
-    await new Promise((r) => setTimeout(r, 300));
-    const log = fs.readFileSync(path.join(spx.dir, 'LOG', 'access.log'), 'utf8');
-    assert.match(log, /apikey=REDACTED/);
+    // morgan writes the line after the response is sent, so wait for it.
+    const marker = 'logcheck' + Date.now();
+    await fetch(`${spx.baseUrl}/api/v1/item/play?apikey=secret&${marker}`);
+    const logFile = path.join(spx.dir, 'LOG', 'access.log');
+    const log = await waitFor(() => {
+      const text = fs.readFileSync(logFile, 'utf8');
+      return text.includes(marker) && text;
+    }, 'the request in the access log', 15000); // the log can be many lines behind on slow disks
+    assert.match(log, new RegExp('apikey=REDACTED&' + marker));
     assert.doesNotMatch(log, /apikey=secret/);
   });
 

@@ -276,4 +276,21 @@ async function startServer({ general = {}, casparcg = false } = {}) {
   };
 }
 
-module.exports = { startServer };
+// Resolves once check() returns a truthy value (which it resolves with),
+// polling every 25 ms; rejects with `what` after timeoutMs.
+//
+// Use it instead of a fixed sleep for anything the server finishes after
+// its HTTP response or socket message: nothing orders the HTTP response,
+// socket.io messages, file writes and the access log against each other,
+// and on a busy CI runner they arrive in any order.
+async function waitFor(check, what = 'condition', timeoutMs = 5000) {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const value = await check();
+    if (value) return value;
+    if (Date.now() > deadline) throw new Error(`Timed out after ${timeoutMs} ms waiting for ${what}`);
+    await new Promise((r) => setTimeout(r, 25));
+  }
+}
+
+module.exports = { startServer, waitFor };
