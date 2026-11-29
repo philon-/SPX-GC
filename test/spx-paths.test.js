@@ -23,6 +23,15 @@ describe('resolveInside', () => {
     assert.equal(resolveInside(root, root), root);
   });
 
+  // Only a first segment that is exactly ".." leaves the root; a name that
+  // merely starts with two dots is an ordinary entry inside it.
+  it('allows names that start with ".." inside root', () => {
+    const root = path.join(dir, 'root');
+    assert.equal(resolveInside(root, '..foo'), path.join(root, '..foo'));
+    assert.equal(resolveInside(root, '..foo', 'a.json'), path.join(root, '..foo', 'a.json'));
+    assert.equal(resolveInside(root, 'sub', '..', '..foo'), path.join(root, '..foo'));
+  });
+
   it('refuses paths outside root', () => {
     const root = path.join(dir, 'root');
     assert.equal(resolveInside(root, '..'), null);
