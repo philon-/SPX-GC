@@ -3,6 +3,7 @@
 
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
 const path = require('node:path');
 const { startServer } = require('./helpers/spx-server');
 
@@ -27,6 +28,8 @@ describe('POST /gc/playout from the controller', () => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ datafile, epoch: itemID, command }),
     });
+  const onairInMemory = async () =>
+    (await (await fetch(`${spx.baseUrl}/api/v1/rundown/get`)).json()).templates.find((t) => t.itemID === itemID).onair;
 
   it('play sends the template to the web renderer and saves on-air state', async () => {
     const msg = spx.listener.next('SPXMessage2Client', (d) => d.spxcmd === 'playTemplate');
@@ -50,21 +53,33 @@ describe('POST /gc/playout from the controller', () => {
     assert.equal(rundown.rundown, 'MyFirstRundown');
   });
 
-  it('next sends nextTemplate to the web renderer', async () => {
+  it('next sends nextTemplate to the web renderer and marks the item on air in memory only', async () => {
+    // Off air first, so that next has something to change.
+    const stopped = spx.listener.next('SPXMessage2Client', (d) => d.spxcmd === 'stopTemplate');
+    assert.equal((await playout('stop')).status, 200);
+    await stopped;
+    assert.equal(await onairInMemory(), 'false');
+    const fileBefore = fs.readFileSync(datafile, 'utf8');
+
     const msg = spx.listener.next('SPXMessage2Client', (d) => d.spxcmd === 'nextTemplate');
     const res = await playout('next');
     assert.equal(res.status, 200);
     assert.equal((await msg).webplayout, '4');
+    assert.equal(await onairInMemory(), 'true');
+    // Only play and stop are written to the file.
+    assert.equal(fs.readFileSync(datafile, 'utf8'), fileBefore);
   });
 
   it('stop sends stopTemplate and saves the item as off-air', async () => {
+    // Saved as on air first (next above is not saved).
+    assert.equal((await playout('play')).status, 200);
+    const onairFile = () => spx.readRundown('MyFirstProject', 'MyFirstRundown').templates.find((t) => t.itemID === itemID).onair;
+    assert.equal(onairFile(), 'true');
     const msg = spx.listener.next('SPXMessage2Client', (d) => d.spxcmd === 'stopTemplate');
     const res = await playout('stop');
     assert.equal(res.status, 200);
     assert.equal((await msg).webplayout, '4');
-
-    const item = spx.readRundown('MyFirstProject', 'MyFirstRundown').templates.find((t) => t.itemID === itemID);
-    assert.equal(item.onair, 'false');
+    assert.equal(onairFile(), 'false');
   });
 
   it('answers 500 for an unknown item', async () => {
