@@ -66,12 +66,15 @@ describe('Playout of a missing template', () => {
         `${spx.baseUrl}/api/v1/changeItemData?rundownfile=${encodeURIComponent(file)}&ID=${ITEM}&key=relpath&newValue=/missing/template.html`
       );
       assert.equal(changed.status, 200);
-      const sent = spx.listener.collect('SPXMessage2Client', 500);
+      const fileBefore = fs.readFileSync(file, 'utf8');
+      const sent = spx.listener.record('SPXMessage2Client');
       const res = await post(`${spx.baseUrl}/gc/playout`, { datafile: file, epoch: ITEM, command: 'play' });
       assert.equal(res.status, 500);
       assert.match(await res.text(), /Template not found/);
-      assert.deepEqual((await sent).filter((m) => m.spxcmd === 'playTemplate'), []);
-      assert.equal(spx.readRundown(PROJECT, RUNDOWN).templates.find((t) => t.itemID === ITEM).onair, 'false');
+      assert.deepEqual((await sent.after(500)).filter((m) => m.spxcmd === 'playTemplate'), []);
+      // Refused before the on-air state changes: the file is not written at
+      // all (a save would also change "updated").
+      assert.equal(fs.readFileSync(file, 'utf8'), fileBefore);
     } finally {
       await spx.stop();
     }
@@ -85,13 +88,16 @@ describe('Saving the app config', () => {
       const config = JSON.parse(fs.readFileSync(path.join(spx.dir, 'config.json'), 'utf8'));
       config.casparcg.servers = [
         { name: '', host: '', port: '' },
-        { name: '', host: '', port: '' },
+        { name: 'NOHOST', host: '', port: '5250' },
         { name: 'KEEP', host: '127.0.0.1', port: '1' },
+        { name: '', host: '127.0.0.2', port: '5250' },
+        { name: 'NOPORT', host: '127.0.0.3', port: '' },
+        { name: '', host: '', port: '' },
       ];
       const res = await post(`${spx.baseUrl}/config`, config);
       assert.equal(res.status, 200);
       const saved = JSON.parse(fs.readFileSync(path.join(spx.dir, 'config.json'), 'utf8'));
-      assert.deepEqual(saved.casparcg.servers.map((s) => s.name), ['KEEP']);
+      assert.deepEqual(saved.casparcg.servers, [{ name: 'KEEP', host: '127.0.0.1', port: '1' }]);
     } finally {
       await spx.stop();
     }
@@ -114,7 +120,9 @@ describe('CasparCG connection', () => {
     const cmd = spx.casparcg.next((line) => line.startsWith('CG '));
     const res = await post(`${spx.baseUrl}/gc/playout`, { datafile: file, epoch: ITEM, command: 'play' });
     assert.equal(res.status, 200);
-    assert.match(await cmd, /^CG 1-\d+ ADD 1 /);
+    // ITEM: INFO_LEFT on OVERLAY channel 1, layer 4, loaded from SPX.
+    const template = String.raw`/templates/+softpix/html/Template_Pack_1\.4\.0/INFO_LEFT\.html`;
+    assert.match(await cmd, new RegExp(String.raw`^CG 1-4 ADD 1 "http://[^"]+:${spx.port}${template}" 1 "\{`));
   });
 
   it('/CCG/requestInfo answers 404 for an unknown server and 400 without a command', async () => {
