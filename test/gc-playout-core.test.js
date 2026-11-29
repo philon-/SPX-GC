@@ -5,6 +5,7 @@
 
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
 const path = require('node:path');
 const { startServer, waitFor } = require('./helpers/spx-server');
 
@@ -59,11 +60,24 @@ describe('POST /gc/playout core behaviour', () => {
   });
 
   it('preview plays on renderer layer 1 in preview mode and saves nothing', async () => {
-    const before = spx.readRundown(PROJECT, RUNDOWN);
-    const msg = spx.listener.next('SPXMessage2Client', (d) => d.spxcmd === 'playTemplate' && d.playmode === 'preview');
-    assert.equal((await playout({ epoch: LAYER4, command: 'preview' })).status, 200);
-    assert.equal((await msg).webplayout, '1');
-    assert.deepEqual(spx.readRundown(PROJECT, RUNDOWN).templates, before.templates);
+    // Make memory differ from the file first (playonce is kept in memory
+    // only), so that a save of the preview would show in the file.
+    assert.equal((await playout({ epoch: LAYER1_A, command: 'playonce' })).status, 200);
+    assert.equal(await onairInMemory(LAYER1_A), 'true');
+    const fileBefore = fs.readFileSync(datafile, 'utf8');
+    assert.equal(JSON.parse(fileBefore).templates.find((t) => t.itemID === LAYER1_A).onair, 'false');
+    try {
+      const msg = spx.listener.next('SPXMessage2Client', (d) => d.spxcmd === 'playTemplate' && d.playmode === 'preview');
+      assert.equal((await playout({ epoch: LAYER4, command: 'preview' })).status, 200);
+      const out = await msg;
+      assert.equal(out.webplayout, '1');
+      assert.equal(out.relpath, '/softpix/html/Template_Pack_1.4.0/INFO_LEFT.html');
+      assert.equal(fs.readFileSync(datafile, 'utf8'), fileBefore, 'the file is not written (not even "updated")');
+      assert.equal(await onairInMemory(LAYER4), 'false', 'a preview does not put the item on air');
+      assert.equal(await onairInMemory(LAYER1_A), 'true', 'nor takes another item off air');
+    } finally {
+      await playout({ epoch: LAYER1_A, command: 'stop' });
+    }
   });
 
   it('update sends the new field values to the renderer', async () => {
@@ -77,7 +91,8 @@ describe('POST /gc/playout core behaviour', () => {
     const msg = spx.listener.next('SPXMessage2Client', (d) => d.spxcmd === 'customAction');
     const res = await playout({ command: 'customAction', id: 'myAction', webplayout: '2' });
     assert.equal(res.status, 200);
-    assert.equal((await msg).id, 'myAction');
+    // The renderer needs all of it, webplayout to pick the layer.
+    assert.deepEqual(await msg, { spxcmd: 'customAction', id: 'myAction', webplayout: '2' });
   });
 
   it('API callers without their own auto-out get one (forceFileReadOnce + numeric out)', async () => {
