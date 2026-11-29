@@ -6,6 +6,7 @@
 // socket.io messages, so tests assert on what the client receives.
 
 const { spawn, execFileSync } = require('node:child_process');
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const net = require('node:net');
 const os = require('node:os');
@@ -215,39 +216,46 @@ class SocketListener {
 async function startServer({ general = {}, casparcg = false } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'spx-test-'));
   copyRuntimeFiles(dir);
-  const port = await freePort();
   let fakeCasparCG = null;
   if (casparcg) {
     fakeCasparCG = new FakeCasparCG();
     await fakeCasparCG.listen();
   }
   const ccgServers = fakeCasparCG ? [{ name: 'OVERLAY', host: '127.0.0.1', port: fakeCasparCG.port }] : [];
-  writeConfig(dir, port, general, ccgServers);
 
-  const child = spawn(process.execPath, [path.join(ROOT, 'server.js')], {
-    cwd: dir,
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
+  // freePort() only finds a port that was free a moment ago: until the
+  // server listens on it, another test process can take it. The server then
+  // exits (EADDRINUSE) while the port answers for the other process's
+  // server, so a server only counts as started when it serves this
+  // attempt's id file; otherwise retry with a new port.
+  let child;
+  let port;
   let output = '';
-  child.stdout.on('data', (d) => (output += d));
-  child.stderr.on('data', (d) => (output += d));
-
-  const baseUrl = `http://127.0.0.1:${port}`;
-  const deadline = Date.now() + 30000;
-  for (;;) {
-    if (child.exitCode !== null) throw new Error(`SPX server exited (${child.exitCode}):\n${output}`);
-    try {
-      const res = await fetch(`${baseUrl}/api/v1/version`);
-      if (res.ok) break;
-    } catch (e) {
-      // not listening yet
-    }
-    if (Date.now() > deadline) {
+  for (let attempt = 1; ; attempt++) {
+    port = await freePort();
+    writeConfig(dir, port, general, ccgServers);
+    const id = crypto.randomUUID();
+    fs.writeFileSync(path.join(dir, 'ASSETS', 'spx-test-id.txt'), id);
+    output = '';
+    child = spawn(process.execPath, [path.join(ROOT, 'server.js')], {
+      cwd: dir,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    child.stdout.on('data', (d) => (output += d));
+    child.stderr.on('data', (d) => (output += d));
+    const started = await waitUntilServing(child, `http://127.0.0.1:${port}/spx-test-id.txt`, id);
+    if (started) break;
+    if (child.exitCode === null) {
+      const exited = new Promise((r) => child.once('exit', r));
       child.kill();
-      throw new Error(`SPX server did not start:\n${output}`);
+      await exited;
     }
-    await new Promise((r) => setTimeout(r, 200));
+    if (attempt === 3 || !/EADDRINUSE/.test(output)) {
+      if (fakeCasparCG) await fakeCasparCG.close();
+      throw new Error(`SPX server did not start (port ${port}, attempt ${attempt}):\n${output}`);
+    }
   }
+  const baseUrl = `http://127.0.0.1:${port}`;
 
   const listener = new SocketListener(baseUrl);
   await listener.connected();
@@ -274,6 +282,22 @@ async function startServer({ general = {}, casparcg = false } = {}) {
       fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     },
   };
+}
+
+// True once `url` answers with `id` (this child's server is listening);
+// false when the child exits first or does not start within 30 s.
+async function waitUntilServing(child, url, id) {
+  const deadline = Date.now() + 30000;
+  while (child.exitCode === null && Date.now() < deadline) {
+    try {
+      const res = await fetch(url);
+      if (res.ok && (await res.text()) === id) return true;
+    } catch (e) {
+      // not listening yet
+    }
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  return false;
 }
 
 // Resolves once check() returns a truthy value (which it resolves with),
