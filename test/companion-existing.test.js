@@ -56,10 +56,13 @@ describe('API authentication as seen by Companion', () => {
   it('rejects API calls when a username is set but no apikey is configured', async () => {
     const spx = await startServer({ general: { username: 'admin', password: 'x' } });
     try {
+      // Recording starts before the request: a message sent before the
+      // 401 answer would arrive before the response.
+      const rec = spx.listener.record('SPXMessage2Controller');
       const res = await companionAction(spx.port, 'play');
+      assert.equal(res.status, 401);
       assert.match(res.json?.error || '', /apikey is required/);
-      const received = await spx.listener.collect('SPXMessage2Controller');
-      assert.deepEqual(received, []);
+      assert.deepEqual(await rec.after(300), [], 'nothing reached the controller');
     } finally {
       await spx.stop();
     }
