@@ -74,7 +74,9 @@ describe('No code execution through request data', () => {
     assert.equal(res.status, 200);
   });
 
-  it('/CCG/control does not evaluate the element name', async () => {
+  // The old /CCG/control route ran eval() on the element name. It was
+  // removed; upstream SPX-GC still has it, so a merge could bring it back.
+  it('/CCG/control (which evaluated the element name) stays removed', async () => {
     const marker = path.join(spx.dir, 'marker-ccg');
     fs.mkdirSync(path.join(spx.dir, 'DATAROOT', 'config'), { recursive: true });
     fs.writeFileSync(
@@ -82,7 +84,8 @@ describe('No code execution through request data', () => {
       JSON.stringify({ profiles: [{ name: 'News', templates: {} }] })
     );
     const data = { command: 'STOP', profile: 'News', element: `x;require('child_process').exec('touch ${marker}');//` };
-    await fetch(`${spx.baseUrl}/CCG/control/${encodeURIComponent(JSON.stringify(data))}`);
+    const res = await fetch(`${spx.baseUrl}/CCG/control/${encodeURIComponent(JSON.stringify(data))}`);
+    assert.equal(res.status, 404);
     await new Promise((r) => setTimeout(r, 500));
     assert.equal(fs.existsSync(marker), false);
   });
@@ -131,13 +134,32 @@ describe('Paths from requests stay inside their folders', () => {
     assert.equal(res.status, 404);
   });
 
-  it('changeItemData refuses files outside the dataroot', async () => {
-    const before = fs.readFileSync(path.join(spx.dir, 'config.json'), 'utf8');
-    const file = encodeURIComponent(path.join(spx.dir, 'config.json'));
-    const res = await fetch(`${spx.baseUrl}/api/v1/changeItemData?rundownfile=${file}&ID=1&key=out&newValue=x`);
-    assert.equal(res.status, 409);
-    assert.equal(fs.readFileSync(path.join(spx.dir, 'config.json'), 'utf8'), before);
-  });
+  // The target is a valid rundown outside the dataroot, so the only reason
+  // to refuse it is where it is. The same request on a rundown inside the
+  // dataroot works.
+  for (const { name, query, changed } of [
+    { name: 'changeItemData', query: { key: 'out', newValue: 'x' }, changed: (item) => item.out === 'x' },
+    { name: 'changeItemID', query: { newID: '2' }, changed: (item) => item.itemID === '2' },
+  ]) {
+    it(`${name} refuses rundown files outside the dataroot`, async () => {
+      const rundown = JSON.stringify({ templates: [{ itemID: '1', out: 'manual' }] });
+      const outside = path.join(fs.mkdtempSync(path.join(spx.dir, 'sec-outside-')), 'data', 'rundown.json');
+      fs.mkdirSync(path.dirname(outside), { recursive: true });
+      fs.writeFileSync(outside, rundown);
+      const inside = path.join(spx.dir, 'DATAROOT', 'MyFirstProject', 'data', `sec-${name}.json`);
+      fs.writeFileSync(inside, rundown);
+      const change = (file) => fetch(`${spx.baseUrl}/api/v1/${name}?` + new URLSearchParams({ rundownfile: file, ID: '1', ...query }));
+
+      assert.equal((await change(outside)).status, 409);
+      // Not path.join: it would remove the "..".
+      const traversal = [spx.dir, 'DATAROOT', '..', path.relative(spx.dir, outside)].join(path.sep);
+      assert.equal((await change(traversal)).status, 409);
+      assert.equal(fs.readFileSync(outside, 'utf8'), rundown, 'file outside the dataroot unchanged');
+
+      assert.equal((await change(inside)).status, 200);
+      assert.ok(changed(JSON.parse(fs.readFileSync(inside, 'utf8')).templates[0]), 'change inside the dataroot works');
+    });
+  }
 
   // Each import is done twice with the same file: from inside the allowed
   // folder (must work, so the refusal is not for an unrelated reason) and
@@ -226,12 +248,15 @@ describe('Cross-site browser requests', () => {
   it('refuses API and UI calls made by pages on other sites', async () => {
     const byOrigin = await fetch(`${spx.baseUrl}/api/v1/item/play`, { headers: { Origin: EVIL } });
     assert.equal(byOrigin.status, 403);
-    const bySecFetch = await fetch(`${spx.baseUrl}/CCG/system/${encodeURIComponent('{"command":"RESTARTSERVER"}')}`, {
+    // A harmless command: if the check regresses, it runs.
+    const bySecFetch = await fetch(`${spx.baseUrl}/CCG/system/${encodeURIComponent('{"command":"CHECKCONNECTIONS"}')}`, {
       headers: { 'Sec-Fetch-Site': 'cross-site' },
     });
     assert.equal(bySecFetch.status, 403);
-    const form = await post(`${spx.baseUrl}/saveauthpolicy`, { policy: '0' }, { Origin: 'null' });
-    assert.equal(form.status, 403);
+    // Origin: null is sent by file:// pages and sandboxed frames. Sent to an
+    // endpoint that answers 200 when the request is not cross-site.
+    const byNullOrigin = await fetch(`${spx.baseUrl}/api/v1/item/play`, { headers: { Origin: 'null' } });
+    assert.equal(byNullOrigin.status, 403);
   });
 
   it('allows same-origin calls, non-browser clients and configured origins', async () => {
@@ -325,9 +350,26 @@ describe('Login', () => {
   });
 
   it('does not broadcast the API key to socket clients', async () => {
-    const msg = spx.listener.next('SPXMessage2Controller', (d) => d.APIcmd === 'RundownFocusNext');
-    await fetch(`${spx.baseUrl}/api/v1/rundown/focusNext?apikey=secret`);
-    assert.equal((await msg).apikey, undefined);
+    const itemID = spx.readRundown('MyFirstProject', 'MyFirstRundown').templates[0].itemID;
+    const endpoints = [
+      'item/play', 'item/continue', 'item/stop',
+      `item/play/${itemID}`, `item/continue/${itemID}`, `item/stop/${itemID}`,
+      'rundown/load?file=MyFirstProject/MyFirstRundown', 'rundown/stopAllLayers',
+      'rundown/focusFirst', 'rundown/focusNext', 'rundown/focusPrevious', 'rundown/focusLast', `rundown/focusByID/${itemID}`,
+      'panic', `controlRundownItemByID?file=MyFirstProject/MyFirstRundown&item=${itemID}&command=stop`,
+    ];
+    for (const endpoint of endpoints) {
+      const toControllers = spx.listener.record('SPXMessage2Controller');
+      const toRenderers = spx.listener.record('SPXMessage2Client');
+      const url = `${spx.baseUrl}/api/v1/${endpoint}${endpoint.includes('?') ? '&' : '?'}apikey=secret`;
+      assert.equal((await fetch(url)).status, 200, endpoint);
+      await toControllers.after(300);
+      const sent = [...toControllers.messages(), ...toRenderers.messages()];
+      assert.ok(sent.length > 0, `${endpoint}: sent nothing to socket clients`);
+      for (const data of sent) {
+        assert.doesNotMatch(JSON.stringify(data), /secret/, `${endpoint} broadcast the API key`);
+      }
+    }
   });
 });
 
@@ -361,9 +403,9 @@ describe('First-run auth policy and legacy passwords', () => {
 
 describe('Socket relay to renderers (SPXWebRendererMessage)', () => {
   const relayed = async (spx, sender) => {
-    const got = spx.listener.collect('SPXMessage2Client', 500);
+    const rec = spx.listener.record('SPXMessage2Client');
     sender.emit('SPXWebRendererMessage', { spxcmd: 'forceWM', probe: true });
-    return (await got).some((d) => d.probe);
+    return (await rec.after(500)).some((d) => d.probe);
   };
 
   it('without login: relays from same-site sockets, not from other sites', async () => {
