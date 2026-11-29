@@ -3,6 +3,8 @@
 
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const { startServer } = require('./helpers/spx-server');
 const { companionConvertRundown } = require('./helpers/companion');
 
@@ -30,14 +32,21 @@ describe('GET /api/v1/rundown/get', () => {
   });
 
   it('returns the rundown opened in the controller', async () => {
-    await openController('MyFirstProject', 'MyFirstRundown');
+    // A copy under a new name, without the project and rundown keys that
+    // the fixture files carry: opening the rundown must fill them in.
+    const file = spx.readRundown('MyFirstProject', 'MyFirstRundown');
+    delete file.project;
+    delete file.rundown;
+    const dataDir = path.join(spx.dir, 'DATAROOT', 'MyFirstProject', 'data');
+    fs.writeFileSync(path.join(dataDir, 'CopiedRundown.json'), JSON.stringify(file, null, 2));
+
+    await openController('MyFirstProject', 'CopiedRundown');
     const res = await fetch(`${spx.baseUrl}/api/v1/rundown/get`);
     assert.equal(res.status, 200);
     const rundown = await res.json();
 
-    const file = spx.readRundown('MyFirstProject', 'MyFirstRundown');
     assert.equal(rundown.project, 'MyFirstProject');
-    assert.equal(rundown.rundown, 'MyFirstRundown');
+    assert.equal(rundown.rundown, 'CopiedRundown');
     assert.deepEqual(
       rundown.templates.map((t) => t.itemID),
       file.templates.map((t) => t.itemID)
