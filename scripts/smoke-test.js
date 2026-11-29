@@ -71,7 +71,13 @@ async function main() {
     console.error(`  FAIL ${e.message}`);
     failed = true;
   } finally {
-    child.kill();
+    // kill() only sends the signal; Windows keeps the folder locked while
+    // the process (its working directory) is still alive.
+    if (child.exitCode === null) {
+      const exited = new Promise((r) => child.once('exit', r));
+      child.kill();
+      await exited;
+    }
   }
 
   if (failed) {
@@ -79,7 +85,15 @@ async function main() {
     process.exit(1);
   }
   console.log('Smoke test passed.');
-  fs.rmSync(workDir, { recursive: true, force: true });
+  try {
+    fs.rmSync(workDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
+  } catch (e) {
+    // Still locked after the app exited: another process has it as working
+    // directory, e.g. the browser the app opens on first start. The build
+    // works; leaving a temp folder behind must not fail the check.
+    const message = `Could not remove ${workDir} (${e.code}); a process started by the app may still use it.`;
+    console.log(process.env.GITHUB_ACTIONS ? `::warning title=Smoke test cleanup::${message}` : `Warning: ${message}`);
+  }
 }
 
 main().catch((err) => {
