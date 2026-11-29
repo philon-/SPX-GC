@@ -635,18 +635,15 @@ router.post('/show/:foldername/config', spxAuth.CheckLogin, async (req, res) => 
 				break;
 		}
 
-		// await spx.writeFile(ProfileFile,profileData);
-		await spx.writeFile(ProfileFile, profileData)
-			.then(
-				res.redirect('/show/' + showFolder + '/config')
-			)
-			.catch(function (error) {
-				console.log('\nEnd of template import errors.', error)
-				// res.redirect('/show/' + showFolder + '/config')
-			})
+		// Answer only once the profile is saved (a failed save goes to the
+		// catch below instead of being reported as done).
+		await spx.writeFile(ProfileFile, profileData);
+		if (!res.headersSent) res.redirect('/show/' + showFolder + '/config');
 	} catch (error) {
 		logger.error('showconfig / ' + error);
-		// res.redirect('/show/' + showFolder + '/config')
+		if (res.headersSent) return;
+		if (error instanceof TemplatePathRefused) return res.status(403).send(error.message);
+		res.status(500).send('Could not update the project: ' + error);
 	}; //file written
 
 }); // browseTemplates API post request end
@@ -879,7 +876,13 @@ router.post('/gc/:foldername/:filename/', spxAuth.CheckLogin, async (req, res) =
 				logger.verbose('Importing CSV from ' + data.curFolder + '/' + data.importFile + ' to be appended to ' + data.RundownFile);
 				let importedItems = [];
 				// now get the CSV file and start parsing line-by-line
-				let CSVfileData = await GetTextFileData(path.join(data.curFolder, data.importFile))
+				// The file browser only lists files inside ASSETS.
+				const csvFile = resolveInside(path.join(spx.getStartUpFolder(), 'ASSETS'), String(data.curFolder || ''), String(data.importFile || ''));
+				if (!csvFile) {
+					logger.warn('importCSVdata: refused file outside ASSETS: ' + data.curFolder + ' / ' + data.importFile);
+					return res.status(403).send('CSV files can only be imported from the ASSETS folder.');
+				}
+				let CSVfileData = await GetTextFileData(csvFile)
 				// console.log('CSV content', CSVfileData.toString());
 
 				let startSeconds = String(Date.now());
@@ -1425,6 +1428,15 @@ router.post('/gc/saveItemChanges', spxAuth.CheckLogin, async (req, res) => {
 // FUNCTIONS --------------------------------------------------------------------------------------------------
 
 // This functions is OGraf specific and handles ograf templates.
+// Templates are served from ASSETS/templates (their relpath is relative to
+// it), so imports must come from there too.
+class TemplatePathRefused extends Error {}
+function templateFileInside(templatePath) {
+	const file = resolveInside(path.join(spx.getStartUpFolder(), 'ASSETS', 'templates'), templatePath);
+	if (!file) throw new TemplatePathRefused('Templates can only be imported from ASSETS/templates: ' + templatePath);
+	return file;
+}
+
 function addOgrafTemplateToProfile(profileData, TemplatePath, showFolder, curFolder, replaceIndex = null) {
 	// console.log("addOgrafTemplateToProfile called with TemplatePath:", TemplatePath);
 	if (replaceIndex) {
@@ -1436,7 +1448,7 @@ function addOgrafTemplateToProfile(profileData, TemplatePath, showFolder, curFol
 		global.LastBrowsedTemplateFolder = curFolder;
 	}
 
-	let rawJson = fs.readFileSync(TemplatePath, 'utf8');
+	let rawJson = fs.readFileSync(templateFileInside(TemplatePath), 'utf8');
 	let ografJson = JSON.parse(rawJson);
 
 
@@ -1596,7 +1608,7 @@ function addTemplateToProfile(profileData, TemplatePath, showFolder, curFolder, 
 	}
 
 	logger.verbose('Added template: ' + TemplatePath);
-	let templateContents = fs.readFileSync(TemplatePath, "utf8")
+	let templateContents = fs.readFileSync(templateFileInside(TemplatePath), "utf8")
 	let templatehtml = templateContents.toString();
 
 	let importMessage = '\n\n- SPX TEMPLATE IMPORT NOTIFICATION --------------------------------\n';

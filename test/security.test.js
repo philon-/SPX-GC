@@ -139,6 +139,66 @@ describe('Paths from requests stay inside their folders', () => {
     assert.equal(fs.readFileSync(path.join(spx.dir, 'config.json'), 'utf8'), before);
   });
 
+  // Each import is done twice with the same file: from inside the allowed
+  // folder (must work, so the refusal is not for an unrelated reason) and
+  // from outside it (must be refused, with nothing imported).
+  it('CSV import reads only files inside ASSETS', async () => {
+    const rundownFile = path.join(spx.dir, 'DATAROOT', 'MyFirstProject', 'data', 'MyFirstRundown.json');
+    const itemID = spx.readRundown('MyFirstProject', 'MyFirstRundown').templates[0].itemID;
+    const exported = await post(`${spx.baseUrl}/api/exportCSVfile`, { foldername: 'MyFirstProject', datafile: 'MyFirstRundown', itemID });
+    assert.equal(exported.status, 200);
+    const csvFile = (await exported.text()).replace('Generated file ', '');
+    const outsideDir = fs.mkdtempSync(path.join(spx.dir, 'outside-'));
+    fs.copyFileSync(csvFile, path.join(outsideDir, 'items.csv'));
+    const importCSV = (curFolder, importFile) =>
+      fetch(`${spx.baseUrl}/gc/MyFirstProject/MyFirstRundown/`, {
+        method: 'POST',
+        redirect: 'manual',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          command: 'importCSVdata', foldername: 'MyFirstProject', filebasename: 'MyFirstRundown',
+          RundownFile: rundownFile, curFolder, importFile,
+        }),
+      });
+    const count = () => spx.readRundown('MyFirstProject', 'MyFirstRundown').templates.length;
+    const before = count();
+
+    const outside = await importCSV(outsideDir, 'items.csv');
+    assert.equal(outside.status, 403);
+    const traversal = await importCSV(path.dirname(csvFile), path.join('..', '..', path.basename(outsideDir), 'items.csv'));
+    assert.equal(traversal.status, 403);
+    assert.equal(count(), before, 'nothing imported from outside ASSETS');
+
+    const inside = await importCSV(path.dirname(csvFile), path.basename(csvFile));
+    assert.equal(inside.status, 302);
+    assert.doesNotMatch(inside.headers.get('location'), /invalidCSV/);
+    assert.equal(count(), before + 1, 'import from ASSETS/csv works');
+  });
+
+  it('template import reads only files inside ASSETS/templates', async () => {
+    const profileFile = path.join(spx.dir, 'DATAROOT', 'MyFirstProject', 'profile.json');
+    const templates = () => JSON.parse(fs.readFileSync(profileFile, 'utf8')).templates.length;
+    const templateDir = path.join(spx.dir, 'ASSETS', 'templates', 'softpix', 'html', 'Template_Pack_1.4.0');
+    const outsideDir = fs.mkdtempSync(path.join(spx.dir, 'outside-'));
+    fs.copyFileSync(path.join(templateDir, 'INFO_LEFT.html'), path.join(outsideDir, 'INFO_LEFT.html'));
+    const addTemplate = (curFolder, template) =>
+      fetch(`${spx.baseUrl}/show/MyFirstProject/config`, {
+        method: 'POST',
+        redirect: 'manual',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ command: 'addtemplate', showFolder: 'MyFirstProject', curFolder, template }),
+        signal: AbortSignal.timeout(5000),
+      });
+    const before = templates();
+
+    assert.equal((await addTemplate(outsideDir, 'INFO_LEFT.html')).status, 403);
+    assert.equal((await addTemplate(templateDir, path.join('..', '..', '..', '..', '..', path.basename(outsideDir), 'INFO_LEFT.html'))).status, 403);
+    assert.equal(templates(), before, 'nothing imported from outside ASSETS/templates');
+
+    assert.equal((await addTemplate(templateDir, 'INFO_LEFT.html')).status, 302);
+    assert.equal(templates(), before + 1, 'import from ASSETS/templates works');
+  });
+
   it('project and rundown names in URLs and bodies must be plain names', async () => {
     const victim = fs.mkdtempSync(path.join(spx.dir, 'victim-'));
     const name = encodeURIComponent('../' + path.basename(victim));
