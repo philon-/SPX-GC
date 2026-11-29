@@ -4,7 +4,11 @@
 //
 // The embedded preview renderer frame is not loaded: it is not needed for
 // controller behaviour and would register as an extra renderer. The tooltip
-// library is replaced by a stand-in (see TestResourceLoader).
+// library is replaced by a stand-in (see TestResourceLoader), and
+// Element.scrollIntoView, which jsdom lacks, by a no-op.
+//
+// Errors on the page (uncaught exceptions, console.error) make close()
+// throw, so a test cannot pass while the page code it relies on is broken.
 
 const { JSDOM, ResourceLoader, VirtualConsole } = require('jsdom');
 
@@ -44,6 +48,17 @@ async function openController(baseUrl, project, rundown) {
     resources: new TestResourceLoader(),
     pretendToBeVisual: true,
     virtualConsole,
+    beforeParse(window) {
+      window.Element.prototype.scrollIntoView = function scrollIntoView() {};
+      // jsdom can fire the preview frame's onLoad before the script that
+      // defines its handler has run; a browser loads the frame much later.
+      // Until the page defines it, this stand-in waits and then calls it.
+      const waiting = function localRendererLoaded() {
+        const call = () => (window.localRendererLoaded !== waiting ? window.localRendererLoaded() : window.setTimeout(call, 50));
+        call();
+      };
+      window.localRendererLoaded = waiting;
+    },
   });
   const window = dom.window;
 
@@ -55,12 +70,16 @@ async function openController(baseUrl, project, rundown) {
   }
   await new Promise((r) => setTimeout(r, 300)); // let it identify itself to the server
 
+  let closed = false;
   const row = (itemID) =>
     [...window.document.querySelectorAll('.itemrow')].find((r) => r.getAttribute('data-spx-epoch') === itemID);
+
+  const pageErrors = () => logs.filter((l) => l.startsWith('error: '));
 
   return {
     window,
     logs,
+    pageErrors,
     reloads: () => reloads,
     row,
     onair: (itemID) => row(itemID)?.getAttribute('data-spx-onair'),
@@ -71,10 +90,16 @@ async function openController(baseUrl, project, rundown) {
         await new Promise((r) => setTimeout(r, 50));
       }
     },
-    async close() {
+    // Safe to call more than once. Throws if the page had errors, unless
+    // allowErrors is set (for tests that expect some).
+    async close({ allowErrors = false } = {}) {
+      if (closed) return;
+      closed = true;
       window.socket?.disconnect();
       await new Promise((r) => setTimeout(r, 500)); // let pending requests settle
       window.close();
+      const errors = pageErrors();
+      if (errors.length && !allowErrors) throw new Error('Errors on the controller page:\n' + errors.join('\n'));
     },
   };
 }

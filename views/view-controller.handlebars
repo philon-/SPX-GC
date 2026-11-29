@@ -1213,9 +1213,9 @@
           </div>
 
           <!-- showExtras generated here. In future releases this may move to plugins -->
-          <script src="{{profiledataObj.showExtras.customscript}}"></script>
+          {{#if profiledataObj.showExtras.customscript}}<script src="{{profiledataObj.showExtras.customscript}}"></script>{{/if}}
           {{{ GenerateCustomControls profiledataObj.showExtras.CustomControls }}}
-          <script defer src="{{globalExtras.customscript}}"></script>
+          {{#if globalExtras.customscript}}<script defer src="{{globalExtras.customscript}}"></script>{{/if}}
           {{{ GenerateCustomControls globalExtras.CustomControls }}}
 
         </div>

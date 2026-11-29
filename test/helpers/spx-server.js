@@ -198,11 +198,27 @@ class SocketListener {
     });
   }
 
-  // Collects all messages on `event` that arrive during `ms`.
+  // Collects all messages on `event` that arrive during `ms` from now.
+  // Only for messages that the server can send after the request has been
+  // answered (timers); to check what a request sent, use record().
   async collect(event, ms = 300) {
+    const rec = this.record(event);
+    return rec.after(ms);
+  }
+
+  // Starts recording messages on `event`. Call BEFORE triggering the
+  // request: the server often sends before it answers. rec.messages() is
+  // what arrived so far; await rec.after(ms) waits `ms` more first.
+  record(event) {
     const start = this.messages.length;
-    await new Promise((r) => setTimeout(r, ms));
-    return this.messages.slice(start).filter((m) => m.event === event).map((m) => m.data);
+    const messages = () => this.messages.slice(start).filter((m) => m.event === event).map((m) => m.data);
+    return {
+      messages,
+      after: async (ms) => {
+        await new Promise((r) => setTimeout(r, ms));
+        return messages();
+      },
+    };
   }
 
   close() {
@@ -252,14 +268,30 @@ async function startServer({ general = {}, casparcg = false } = {}) {
     }
     if (attempt === 3 || !/EADDRINUSE/.test(output)) {
       if (fakeCasparCG) await fakeCasparCG.close();
+      fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
       throw new Error(`SPX server did not start (port ${port}, attempt ${attempt}):\n${output}`);
     }
   }
   const baseUrl = `http://127.0.0.1:${port}`;
 
   const listener = new SocketListener(baseUrl);
-  await listener.connected();
-  if (fakeCasparCG) await fakeCasparCG.connected();
+  const stop = async () => {
+    listener.close();
+    if (fakeCasparCG) await fakeCasparCG.close();
+    if (child.exitCode === null) {
+      const exited = new Promise((r) => child.once('exit', r));
+      child.kill();
+      await exited;
+    }
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  };
+  try {
+    await listener.connected();
+    if (fakeCasparCG) await fakeCasparCG.connected();
+  } catch (e) {
+    await stop(); // no server or temp folder left behind
+    throw new Error(`SPX server started but setup failed: ${e.message}\n${output}`);
+  }
 
   return {
     dir,
@@ -271,16 +303,7 @@ async function startServer({ general = {}, casparcg = false } = {}) {
     readRundown(project, rundown) {
       return JSON.parse(fs.readFileSync(path.join(dir, 'DATAROOT', project, 'data', `${rundown}.json`), 'utf8'));
     },
-    async stop() {
-      listener.close();
-      if (fakeCasparCG) await fakeCasparCG.close();
-      if (child.exitCode === null) {
-        const exited = new Promise((r) => child.once('exit', r));
-        child.kill();
-        await exited;
-      }
-      fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
-    },
+    stop,
   };
 }
 
