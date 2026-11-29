@@ -372,9 +372,28 @@ async function playoutLocked(body, RundownFile, usesRundown) {
 		// Callers of /gc/playout that do not schedule auto-out themselves
 		// (forceFileReadOnce or referrer 'directplayout' without
 		// autoOutByCaller): stop after `out` ms. Cancelled like the above.
+		// An item of a rundown is stopped like a stop request (saved as off
+		// air, under the file's lock); a playout without one only on the
+		// renderers.
 		if (legacyAutoOutMs !== null) {
-			const stopData = Object.assign({}, dataOut);
-			autoOut.schedule(autoOutKeys, legacyAutoOutMs, () => playoutSTOP(stopData));
+			let stop;
+			if (usesRundown && templateIndex > -1) {
+				const stopBody = {
+					command: 'stop',
+					datafile: RundownFile,
+					epoch: itemID,
+					forceFileReadOnce: forceDiskRead,
+					updateRundownItem: body.updateRundownItem,
+				};
+				stop = async () => {
+					const result = await playout(stopBody);
+					if (result.status !== 200) logger.error('Auto-out stop failed: ' + result.body);
+				};
+			} else {
+				const stopData = Object.assign({}, dataOut);
+				stop = () => playoutSTOP(stopData);
+			}
+			autoOut.schedule(autoOutKeys, legacyAutoOutMs, stop);
 		}
 	}
 

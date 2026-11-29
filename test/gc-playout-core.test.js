@@ -6,7 +6,7 @@
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const { startServer } = require('./helpers/spx-server');
+const { startServer, waitFor } = require('./helpers/spx-server');
 
 const PROJECT = 'MyFirstProject';
 const RUNDOWN = 'MyFirstRundown';
@@ -82,8 +82,14 @@ describe('POST /gc/playout core behaviour', () => {
 
   it('API callers without their own auto-out get one (forceFileReadOnce + numeric out)', async () => {
     const stopped = spx.listener.next('SPXMessage2Client', (d) => d.spxcmd === 'stopTemplate' && d.webplayout === '5', 6000);
+    const start = Date.now();
     assert.equal((await playout({ epoch: OUT3000, command: 'play', forceFileReadOnce: true })).status, 200);
+    assert.equal(onairInFile(OUT3000), 'true');
     await stopped;
+    assert.ok(Date.now() - start >= 2900, `stopped after ${Date.now() - start} ms, out is 3000`);
+    // Like a stop request: the item is saved as off air.
+    await waitFor(() => onairInFile(OUT3000) === 'false', 'auto-out saved as off air');
+    assert.equal(await onairInMemory(OUT3000), 'false');
   });
 
   it('that auto-out is cancelled by a stop', async () => {
