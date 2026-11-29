@@ -57,8 +57,16 @@ describe('Item commands by ID with an API key configured', () => {
   it('requires the key', async () => {
     const spx = await startServer({ general: { apikey: 'secret' } });
     try {
+      // Recorded from before the request: a message would be sent before
+      // the response.
+      const rec = spx.listener.record('SPXMessage2Controller');
       const denied = await fetch(`${spx.baseUrl}/api/v1/item/play/123`);
+      // Companion tells a bad key from other failures by the status code.
+      assert.equal(denied.status, 401);
       assert.match((await denied.json()).error, /apikey missing/);
+      const wrongKey = await companionAction(spx.port, 'play_ID', { id: '123' }, { apikey: 'wrong' });
+      assert.equal(wrongKey.status, 401);
+      assert.deepEqual((await rec.after(300)).filter((d) => d.APIcmd === 'ItemPlayID'), [], 'reached the controller');
 
       const msg = spx.listener.next('SPXMessage2Controller', (d) => d.APIcmd === 'ItemPlayID');
       const ok = await fetch(`${spx.baseUrl}/api/v1/item/play/123?apikey=secret`);
