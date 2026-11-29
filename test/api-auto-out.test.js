@@ -92,9 +92,10 @@ describe('auto-out without a controller', () => {
     const ownStop = spx.listener.next('SPXMessage2Client', (d) => d.spxcmd === 'stopTemplate');
     assert.equal((await controllerPlayout(spx, 'stop')).status, 200);
     await ownStop;
+    const rec = spx.listener.record('SPXMessage2Client');
     assert.equal((await controllerPlayout(spx, 'play')).status, 200);
     // The controller runs its own timer for its play; the API's must be gone.
-    const stops = (await spx.listener.collect('SPXMessage2Client', 1200)).filter((d) => d.spxcmd === 'stopTemplate');
+    const stops = (await rec.after(1200)).filter((d) => d.spxcmd === 'stopTemplate');
     assert.deepEqual(stops, []);
     assert.equal(fileOnair(spx), 'true');
   });
@@ -109,16 +110,52 @@ describe('auto-out with an open controller', () => {
     await spx?.stop();
   });
 
-  it('stops the item and updates the controller and saved state', async () => {
+  const memoryOnair = async () =>
+    (await (await fetch(`${spx.baseUrl}/api/v1/rundown/get`)).json()).templates.find((t) => t.itemID === ITEM).onair;
+
+  // The controller also runs its own out timer for an item it shows as
+  // played (playItem in spx_gc.js), and its stop cancels the server's
+  // auto-out (and the other way round). This test does not tell which one
+  // stopped the item; the next one disables the controller's timer.
+  it('stops the item once, by the controller\'s or the server\'s timer, and saves it', async () => {
     writeRundown(spx, 700);
     const gc = await openController(spx.baseUrl, 'MyFirstProject', RUNDOWN);
     try {
+      const rec = spx.listener.record('SPXMessage2Client');
       assert.equal((await control(spx, 'play')).status, 200);
       await gc.waitFor(() => gc.onair(ITEM) === 'true');
       await gc.waitFor(() => gc.onair(ITEM) === 'false', 3000);
       await waitFor(() => fileOnair(spx) === 'false');
-      const memory = await (await fetch(`${spx.baseUrl}/api/v1/rundown/get`)).json();
-      assert.equal(memory.templates.find((t) => t.itemID === ITEM).onair, 'false');
+      assert.equal(await memoryOnair(), 'false');
+      const stops = (await rec.after(1000)).filter((d) => d.spxcmd === 'stopTemplate');
+      assert.equal(stops.length, 1, 'stopped once, the other timer is cancelled');
+    } finally {
+      await gc.close();
+    }
+  });
+
+  it('the server stops the item and updates the controller and saved state', async () => {
+    writeRundown(spx, 700);
+    const gc = await openController(spx.baseUrl, 'MyFirstProject', RUNDOWN);
+    try {
+      // Without an out time in the page, the controller sets no timer of
+      // its own, so only the server's auto-out can stop the item.
+      gc.row(ITEM).querySelector('[name="RundownItem[out]"]').value = 'manual';
+      // The server's stop updates the item indicator in the controller
+      // (a stop from the controller itself sends no such message).
+      const indicator = spx.listener.next(
+        'SPXMessage2Client',
+        (d) => d.spxcmd === 'updateRundownItem' && d.itemID === ITEM && d.command === 'stop',
+        3000
+      );
+      const start = Date.now();
+      assert.equal((await control(spx, 'play')).status, 200);
+      await gc.waitFor(() => gc.onair(ITEM) === 'true');
+      await indicator;
+      assert.ok(Date.now() - start >= 650, `stopped after ${Date.now() - start} ms, out is 700`);
+      await gc.waitFor(() => gc.onair(ITEM) === 'false');
+      await waitFor(() => fileOnair(spx) === 'false');
+      assert.equal(await memoryOnair(), 'false');
     } finally {
       await gc.close();
     }
@@ -127,12 +164,16 @@ describe('auto-out with an open controller', () => {
   it('still stops the item when the controller is closed before the out time', async () => {
     writeRundown(spx, 2000);
     const gc = await openController(spx.baseUrl, 'MyFirstProject', RUNDOWN);
-    assert.equal((await control(spx, 'play')).status, 200);
-    await gc.waitFor(() => gc.onair(ITEM) === 'true');
-    await gc.close();
-    const stopped = spx.listener.next('SPXMessage2Client', (d) => d.spxcmd === 'stopTemplate', 4000);
-    assert.equal((await stopped).webplayout, '4');
-    await waitFor(() => fileOnair(spx) === 'false');
+    try {
+      assert.equal((await control(spx, 'play')).status, 200);
+      await gc.waitFor(() => gc.onair(ITEM) === 'true');
+      await gc.close();
+      const stopped = spx.listener.next('SPXMessage2Client', (d) => d.spxcmd === 'stopTemplate', 4000);
+      assert.equal((await stopped).webplayout, '4');
+      await waitFor(() => fileOnair(spx) === 'false');
+    } finally {
+      await gc.close(); // no-op after the close above
+    }
   });
 });
 
@@ -161,8 +202,9 @@ describe('auto-out of direct playouts', () => {
   it('is cancelled by a new playout on the same layer', async () => {
     assert.equal((await direct(spx, { out: '800' })).status, 200);
     await sleep(300);
+    const rec = spx.listener.record('SPXMessage2Client');
     assert.equal((await direct(spx, { out: 'manual' })).status, 200);
-    const stops = (await spx.listener.collect('SPXMessage2Client', 1200)).filter((d) => d.spxcmd === 'stopTemplate');
+    const stops = (await rec.after(1200)).filter((d) => d.spxcmd === 'stopTemplate');
     assert.deepEqual(stops, [], 'the first playout\'s auto-out stopped the second one');
   });
 
