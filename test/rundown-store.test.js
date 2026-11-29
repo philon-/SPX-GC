@@ -88,5 +88,34 @@ describe('rundown store', () => {
     assert.ok(store.isCurrent('/r/a.json'));
     store.remove('/r/a.json');
     assert.equal(store.current(), null);
+    // Loading the file again (e.g. an API call on a) must not make it the
+    // open rundown again: only setCurrent does that.
+    await store.load('/r/a.json');
+    assert.equal(store.current(), null);
+    assert.equal(store.isCurrent('/r/a.json'), false);
+  });
+
+  it('update of a missing file neither calls mutate nor writes', async () => {
+    const disk = fakeDisk();
+    const store = createStore(disk);
+    let called = false;
+    const result = await store.update('/r/missing.json', () => {
+      called = true;
+    });
+    assert.equal(result, null);
+    assert.equal(called, false, 'mutate is not called');
+    assert.deepEqual(disk.writes, [], 'nothing is written');
+  });
+
+  it('concurrent updates of the same file run one after another', async () => {
+    const disk = fakeDisk({ '/r/a.json': { log: [] } });
+    const store = createStore(disk);
+    const mutate = (name, ms) => async (d) => {
+      d.log.push(name + ' start');
+      await new Promise((r) => setTimeout(r, ms));
+      d.log.push(name + ' end');
+    };
+    await Promise.all([store.update('/r/a.json', mutate('1', 30)), store.update('/r/a.json', mutate('2', 1))]);
+    assert.deepEqual(disk.files['/r/a.json'].log, ['1 start', '1 end', '2 start', '2 end']);
   });
 });
