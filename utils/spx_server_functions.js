@@ -984,7 +984,7 @@ async function writeAtomic(filepath, text) {
     logger.verbose('spx.writeFile - File written OK: ' + filepath);
   } catch (error) {
     logger.error('spx.writeFile - Error while saving ' + filepath + ': ' + error);
-    fs.promises.unlink(tmp).catch(() => {});
+    await fs.promises.unlink(tmp).catch(() => {}); // before answering, so no temp file outlives the error
     throw error;
   }
 }
