@@ -877,14 +877,14 @@ async function revealItemID(button) {
     if (newID != null && newID != ID) {
         // alert("New ID " + newID)
         let file = document.getElementById('datafile').value;
-        let URL  = `/api/v1/changeItemID?rundownfile=${file}&ID=${ID}&newID=${newID}`
+        let URL  = '/api/v1/changeItemID?' + new URLSearchParams({ rundownfile: file, ID: ID, newID: newID })
         let IDchanged
 
         axios.get(URL)
         .then(function (response) {
             showMessageSlider('Item renamed to ' + newID + '. Reload recommended.')
             item.setAttribute('data-spx-epoch', newID);
-            item.querySelector('.copyid').setAttribute('onmouseover', `tip('Copy ID ${newID}')`);
+            item.querySelector('.copyid').setAttribute('onmouseover', 'tip(' + JSON.stringify('Copy ID ' + newID) + ')');
         })
         .catch(function (error) {
             showMessageSlider('Unable to rename. Use unique ID and try again.', 'error')
@@ -1903,14 +1903,14 @@ async function revealItemID(button) {
     if (newID != null && newID != ID) {
         // alert("New ID " + newID)
         let file = document.getElementById('datafile').value;
-        let URL  = `/api/v1/changeItemID?rundownfile=${file}&ID=${ID}&newID=${newID}`
+        let URL  = '/api/v1/changeItemID?' + new URLSearchParams({ rundownfile: file, ID: ID, newID: newID })
         let IDchanged
 
         axios.get(URL)
         .then(function (response) {
             showMessageSlider('Item renamed to ' + newID + '. Reload recommended.')
             item.setAttribute('data-spx-epoch', newID);
-            item.querySelector('.copyid').setAttribute('onmouseover', `tip('Copy ID ${newID}')`);
+            item.querySelector('.copyid').setAttribute('onmouseover', 'tip(' + JSON.stringify('Copy ID ' + newID) + ')');
         })
         .catch(function (error) {
             showMessageSlider('Unable to rename. Use unique ID and try again.', 'error')

@@ -535,7 +535,7 @@ router.get('/changeItemID', access.requireUiAccess, async (req, res) => {
 			throw 'Rundown file not found: ' + datafile;
 		}
 		logger.verbose('Changed item ID to ' + newI);
-		return res.status(200).send('ID changed to ' + newI);
+		return res.status(200).type('text/plain').send('ID changed to ' + newI);
 	} catch (error) {
 		let msg, lvl;
 		switch (error) {

@@ -116,6 +116,13 @@ app.engine('handlebars', exphbs.engine({
   //defaultLayout: 'filelist',
   helpers: {
 
+    // A value as a JavaScript string literal inside an event handler
+    // attribute, e.g. onclick="f({{{js itemID}}})". Use triple braces: the
+    // result is already escaped for the attribute.
+    js: function (value) {
+      return jsString(value);
+    },
+
     max5: function (data) {
       if (parseInt(data)>5) { data = 5; }
       return esc(data);
@@ -278,6 +285,7 @@ app.engine('handlebars', exphbs.engine({
     // generate a pretty string for each template to display playout configs
     GeneratePlayoutInfo(playserver='', playchannel='', playlayer='', webplayout='', out='' , itemid='') {
 
+      const itemidJs = jsString('Copy ID ' + itemid);
       webplayout = esc(spx.max5(webplayout));
       [playserver, playchannel, playlayer, out, itemid] = [playserver, playchannel, playlayer, out, itemid].map(esc);
 
@@ -301,7 +309,7 @@ app.engine('handlebars', exphbs.engine({
         html += "<span class=\"copyid\" onclick=\"revealItemTiming(this);\" id=\"out" + itemid + "\" onmouseover=\"tip('" + spx.lang('hover.outmode') + "');\" data-name='out'>" + out + "</span>";
       };
 
-      html += "<span id=\"copy" + itemid + "\" class=\"copyid\" onclick=\"revealItemID(this);\" onmouseover=\"tip('Copy ID " + itemid + "');\" data-name='id'>ID</span>";
+      html += "<span id=\"copy" + itemid + "\" class=\"copyid\" onclick=\"revealItemID(this);\" onmouseover=\"tip(" + itemidJs + ");\" data-name='id'>ID</span>";
 
       // help button
       html += "<span class=\"helpid\" onclick=\"help('ITEM-DETAILS');\" onmouseover=\"tip('Help');\">?</span>";

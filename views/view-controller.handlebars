@@ -502,7 +502,7 @@
                     {{#if filedata.notification.link}}
                       <div class="notifLink notifArr{{filedata.notification.type}}">
                         <a target="_blank"
-                           href={{filedata.notification.link}}
+                           href="{{filedata.notification.link}}"
                            title="{{filedata.notification.link}}"
                            >{{filedata.notification.text}}</a>
                       </div>
@@ -535,8 +535,8 @@
 
                   <div id="playlistitem{{@index}}"
                     class              = "itemrow row_accent{{uicolor}}"
-                    data-spx-epoch     = {{itemID}}
-                    data-spx-index     = {{@index}}
+                    data-spx-epoch     = "{{itemID}}"
+                    data-spx-index     = "{{@index}}"
                     data-spx-changed   = "false"
                     data-spx-onair     = "{{onair}}"
                     data-spx-timerid   = ""
@@ -562,36 +562,36 @@
                       <div class="utilityOverlay hidden">
 
                         <div  class="utilitySection "
-                              onClick="copyItemID('{{itemID}}');"
-                              onmouseover="tip('Copy play API command for ItemID: {{itemID}}');">
+                              onClick="copyItemID({{{js itemID}}});"
+                              onmouseover="tip('Copy play API command for ItemID: ' + {{{js itemID}}});">
                           <span class="utiliteValueLarge">{{{max5 webplayout}}}</span>
                         </div>
 
                         <div  class="utilitySection hoverable"
-                              onClick="copyItemID('{{itemID}}', '');"
-                              onmouseover="tip('Copy ItemID [{{itemID}}]');">
+                              onClick="copyItemID({{{js itemID}}}, '');"
+                              onmouseover="tip('Copy ItemID [' + {{{js itemID}}} + ']');">
                           <span class="utilityTitle">ItemID</span>
                           <span class="utiliteValueBold">{{itemID}}</span>
                         </div>
 
                         <div  class="utilitySection hoverable"
-                              onClick="copyItemID('{{itemID}}', 'play');"
-                              onmouseover="tip('Copy API command [item/play/{{itemID}}]');">
+                              onClick="copyItemID({{{js itemID}}}, 'play');"
+                              onmouseover="tip('Copy API command [item/play/' + {{{js itemID}}} + ']');">
                           <span class="utilityTitle">&nbsp;</span>
                           <span class="utiliteValue">PLAY</span>
                         </div>
 
                         <div  class="utilitySection hoverable"
-                              onClick="copyItemID('{{itemID}}', 'stop');"
-                              onmouseover="tip('Copy API command [item/stop/{{itemID}}]');">
+                              onClick="copyItemID({{{js itemID}}}, 'stop');"
+                              onmouseover="tip('Copy API command [item/stop/' + {{{js itemID}}} + ']');">
                           <span class="utilityTitle">&nbsp;</span>
                           <span class="utiliteValue">STOP</span>
                         </div>
 
                         {{#ifGreater steps 1}}
                           <div  class="utilitySection hoverable"
-                                onClick="copyItemID('{{itemID}}', 'continue');"
-                                onmouseover="tip('Copy API command [item/continue/{{itemID}}]');">
+                                onClick="copyItemID({{{js itemID}}}, 'continue');"
+                                onmouseover="tip('Copy API command [item/continue/' + {{{js itemID}}} + ']');">
                             <span class="utilityTitle">&nbsp;</span>
                             <span class="utiliteValue">CONTINUE</span>
                           </div>
@@ -773,7 +773,7 @@
                                     {{title}}&nbsp;
                                     <input type="text" data-position="right center" name="RundownItem[DataFields][{{@index}}][value]" data-update="{{field}}" data-role="userEditable" value="{{value}}" placeholder="{{title}}" ondblclick="event.stopPropagation();" onkeypress="javascript:applyTextEditChanges(event,this);" class="gcinput"><BR>
                                     <button type="button"
-                                      onClick="alert('{{assetfolder}} {{extension}} {{value}}')"; 
+                                      onClick="alert({{{js assetfolder}}} + ' ' + {{{js extension}}} + ' ' + {{{js value}}})"; 
                                       class="btnsmall ripple bg_grey15"
                                       >Browse</button>&nbsp; &nbsp;
                                 </div>

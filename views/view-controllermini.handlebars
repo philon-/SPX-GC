@@ -247,8 +247,8 @@
 
           <div id="playlistitem{{@index}}"
             class              = "itemrow row_accent{{uicolor}}"
-            data-spx-epoch     = {{itemID}}
-            data-spx-index     = {{@index}}
+            data-spx-epoch     = "{{itemID}}"
+            data-spx-index     = "{{@index}}"
             data-spx-changed   = "false"
             data-spx-onair     = "{{onair}}"
             data-spx-timerid   = ""
@@ -441,7 +441,7 @@
                             {{title}}&nbsp;
                             <input type="text" data-position="right center" name="RundownItem[DataFields][{{@index}}][value]" data-update="{{field}}" data-role="userEditable" value="{{value}}" placeholder="{{title}}" ondblclick="event.stopPropagation();" onkeypress="javascript:applyTextEditChanges(event,this);" class="gcinput"><BR>
                             <button type="button"
-                              onClick="alert('{{assetfolder}} {{extension}} {{value}}')"; 
+                              onClick="alert({{{js assetfolder}}} + ' ' + {{{js extension}}} + ' ' + {{{js value}}})"; 
                               class="btnsmall ripple bg_grey15"
                               >Browse</button>&nbsp; &nbsp;
                         </div>
