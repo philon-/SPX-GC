@@ -1138,13 +1138,13 @@ router.post('/gc/:foldername/:filename/', spxAuth.CheckLogin, async (req, res) =
 				profileDataJSONobj = await GetJsonData(showprofile);
 				let ProfileTemplatesArray = profileDataJSONobj.templates || [];
 
-				ProfileTemplatesArray.forEach((template, index) => {
-					template.itemID = String(Date.now() + index); // generate EPOCH for each template
-				});
-
 				const saved = await rundownStore.update(data.datafile, (rundown) => {
 					rundown.projectFormat = profileDataJSONobj.projectFormat;
-					rundown.templates = (rundown.templates || []).concat(ProfileTemplatesArray);
+					rundown.templates = rundown.templates || [];
+					ProfileTemplatesArray.forEach((template) => {
+						template.itemID = newItemID(rundown); // generate EPOCH for each template
+						rundown.templates.push(template);
+					});
 				});
 				if (!saved) {
 					throw 'Rundown file not found: ' + data.datafile;
@@ -1164,10 +1164,10 @@ router.post('/gc/:foldername/:filename/', spxAuth.CheckLogin, async (req, res) =
 				showprofile = path.join(config.general.dataroot, data.foldername, 'profile.json');
 				profileDataJSONobj = await GetJsonData(showprofile);
 				let TemplateModel = profileDataJSONobj.templates[data.templateindex];
-				TemplateModel.itemID = String(Date.now());  // Generate ID (epoch milliseconds) for this rundown item (from v. 0.9.8 onwards)
-				// This will be used to control UI (play, remove, sort, etc...)
 				const saved = await rundownStore.update(data.datafile, (rundown) => {
 					rundown.templates = rundown.templates || [];
+					TemplateModel.itemID = newItemID(rundown);  // Generate ID (epoch milliseconds) for this rundown item (from v. 0.9.8 onwards)
+					// This will be used to control UI (play, remove, sort, etc...)
 					rundown.templates.push(TemplateModel);
 					rundown.projectFormat = profileDataJSONobj.projectFormat;
 				});
@@ -1455,6 +1455,15 @@ router.post('/gc/saveItemChanges', spxAuth.CheckLogin, async (req, res) => {
 // This functions is OGraf specific and handles ograf templates.
 // Templates are served from ASSETS/templates (their relpath is relative to
 // it), so imports must come from there too.
+// A new item ID (epoch milliseconds) not used in the rundown yet: adds that
+// run in the same millisecond would otherwise get the same ID.
+function newItemID(rundown) {
+	const used = new Set((rundown.templates || []).map((template) => String(template.itemID)));
+	let id = Date.now();
+	while (used.has(String(id))) id++;
+	return String(id);
+}
+
 class TemplatePathRefused extends Error {}
 function templateFileInside(templatePath) {
 	const file = resolveInside(path.join(spx.getStartUpFolder(), 'ASSETS', 'templates'), templatePath);
