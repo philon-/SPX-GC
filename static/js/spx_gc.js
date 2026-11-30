@@ -274,13 +274,6 @@ socket.on('disconnect', function () {
 // ##########################################################################################################
 
 
-function rundownPopup(mode) {
-    // get current url
-    let url = window.location.href;
-    url = url + '/light'
-    window.open(url);
-}
-
 
  
 
@@ -756,61 +749,6 @@ function copyItemID(itemID, api='') {
 // }
 
 
-function toggleSwitchHandler(slider, targ, type) {
-    // When program/preview toggle buttons are clicked.
-    // console.log('toggleSwitchHandler', slider, targ);
-    let data    = {}
-    data.type   =  type;
-    let handle = slider.querySelector('.vc-handle');
-    if (slider.checked) {
-        data.command = 'open';
-        document.getElementById(targ).innerText = 'ON';
-    } else {
-        data.command = 'close';
-        document.getElementById(targ).innerText = 'OFF';
-    }
-    handleRendererPopups(data)
-} // toggleSwitchHandler
-
-function toggleRundownSettings() {
-    // Toggle the rundown settings panel
-    let optionsZone = document.getElementById('rdOptionsCollapsible');
-    if (optionsZone.style.maxHeight){
-        optionsZone.style.maxHeight = null;
-        setTimeout(function(){optionsZone.style.display = 'none';}, 300);
-      } else {
-        optionsZone.style.display = 'block';
-        optionsZone.style.maxHeight = optionsZone.scrollHeight + "px";
-      } 
-} // toggleRundownSettings
-
-function toggleTip(targetField, source, attr) {
-    document.getElementById(targetField).innerText = source.getAttribute(attr);
-} // toggleTip
-
-
-function toggleActive(ServerName='') {
-    // Will enable / disable commands to the server
-    // CCG/disable {server:'OVERLAY, disable:false}
-    let e = document.getElementById('server'+ ServerName);
-    let targetState = false;
-    if (e && e.classList.contains('disabledServer')) {
-        // Enable
-        e.classList.remove('disabledServer')
-        targetState = false
-    } else {
-        // Disable
-        e.classList.add('disabledServer')
-        targetState = true
-    }
-
-    let data = {};
-    data.server       = ServerName;
-    data.disabled     = targetState;
-    working('Changing server connection state to [' + targetState + ']...');
-    ajaxpost('/CCG/disable',data);
-}
-
 function clearUsedChannels(ServerName='') {
     // Will call a command over API which will clear passed
     // server or all by default.
@@ -872,60 +810,6 @@ function continueUpdateStop(command, itemrow='') {
             break;
     }
 } // ContinueUpdateStop() ended
-
-async function revealItemID(button) {
-    let item = button.closest('.itemrow')
-    let ID = item.getAttribute('data-spx-epoch');
-    copyText(ID)
-    // alert("Item ID " + ID + " was copied to clipboard.");
-    var newID = prompt("Item ID " + ID + " was copied to clipboard.\nYou can change the ID here:", ID);
-    if (newID != null && newID != ID) {
-        // alert("New ID " + newID)
-        let file = document.getElementById('datafile').value;
-        let URL  = '/api/v1/changeItemID?' + new URLSearchParams({ rundownfile: file, ID: ID, newID: newID })
-        let IDchanged
-
-        axios.get(URL)
-        .then(function (response) {
-            showMessageSlider('Item renamed to ' + newID + '. Reload recommended.')
-            item.setAttribute('data-spx-epoch', newID);
-            item.querySelector('.copyid').setAttribute('onmouseover', 'tip(' + JSON.stringify('Copy ID ' + newID) + ')');
-        })
-        .catch(function (error) {
-            showMessageSlider('Unable to rename. Use unique ID and try again.', 'error')
-        });
-
-
-        // if (IDchanged) {
-        //     // success
-        //     item.setAttribute('data-spx-epoch', newID);
-        // } else {
-        //     alert("Unable to change ID to " + newID + " (" + IDchanged + ").\nMake sure the ID is unique and try again.");
-        // }
-    } else {
-        // alert("Same ID " + newID)
-    }
-} // revealItemID
-
-
-async function revealItemTiming(button) {
-    let curValue = button.textContent;
-    let ID = button.closest('.itemrow').getAttribute('data-spx-epoch');
-    var newValue = prompt("You can change timing here. Use 'manual', 'none' or millisecond values (1000=1s):", curValue);
-    if (newValue != null && newValue != curValue) {
-        let file = document.getElementById('datafile').value;
-        let URL  = '/api/v1/changeItemData?' + new URLSearchParams({ rundownfile: file, ID: ID, key: 'out', newValue: newValue })
-        axios.get(URL)
-        .then(function (response) {
-            showMessageSlider('Item out mode changed to ' + newValue)
-            button.textContent = newValue;
-            button.closest('.itemrow').querySelectorAll('input[id^=out]')[0].value = newValue;
-        })
-        .catch(function (error) {
-            showMessageSlider('Unable to change value, please try again.', 'error')
-        });
-    }
-} // revealItemTiming
 
 async function revealItemLayer(button) {
     let curValue = button.textContent;
@@ -2327,18 +2211,6 @@ function spx_system(cmd,servername='') {
     }
 } // end spx_system
 
-
-function tip(msg) {
-    // request ..... 
-    // returns ..... 
-    // Describe the function here 
-    e = document.getElementById('statusbar') || null;
-    if (e) {
-        document.getElementById('statusbar').innerText=msg;
-        event.stopPropagation();
-        // playServerAudio('beep', 'We are in TIP function');
-    }
-} // tip mgsed
 
 
 function e(ID) {

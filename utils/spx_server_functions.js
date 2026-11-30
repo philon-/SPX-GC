@@ -9,7 +9,6 @@ const wavplayer = require('node-wav-player');
 const PlayoutCCG = require('./playout_casparCG.js');
 const glob = require("glob");
 const ip = require('./spx_ip.js')
-const http = require('http');
 const { escapeHtml } = require('./spx_html.js');
 // ----------------------------------------- good until here
 // const { config } = require('process');
@@ -20,7 +19,6 @@ if (!config.general) {
   // How the f**k can I prevent that!?
 }
 
-const port = config.general.port || 5656;
 let crypto;
 try {
   crypto = require('crypto');
@@ -67,42 +65,6 @@ module.exports = {
     rundownData.rundown = rundname
     return rundownData
   },
-
-
-
-  httpPost: function (JSONdata, endPoint) {
-    // Send a http POST to an endpoint on the SPX server.
-    // v1.3.2 Fixed bug with special characters
-    // v1.3.3 Fixed a bug with JSONdata type check (JSON or string)
-
-    let dataOut = JSONdata;
-
-    var stringConstructor = "mockup string".constructor;
-    if (JSONdata.constructor === stringConstructor) {
-      dataOut = JSON.parse(JSONdata);
-    }
-
-    try {
-      const options = { port: port, path: endPoint, method: 'POST', headers: {
-          'Content-Type': 'application/json; charset=UTF-8',
-        }
-      }
-      const httpreq = http.request(options, result => {
-        result.on('data', d => {
-          process.stdout.write(d)
-          return 'Sent request to server:' + port + ':' + endPoint + ' ' + JSON.stringify(dataOut)
-        })
-      })
-      httpreq.on('error', error => {
-        logger.error(error)
-        return error
-      })
-      httpreq.write(JSON.stringify(dataOut))
-      httpreq.end()
-    } catch (error) {
-      logger.error('ERROR in spx.httpPost()', error);
-    }
-  }, // httpPost
   
   CCGServersConfigured: function () {
     // helper function which will return true / false
@@ -447,17 +409,6 @@ module.exports = {
     return expected.length === actual.length && crypto.timingSafeEqual(expected, actual);
   }, // hashcompare
 
-
-  isJson: function(item) {
-    let value = typeof item !== "string" ? JSON.stringify(item) : item;    
-    try {
-      value = JSON.parse(value);
-    } catch (e) {
-      return false;
-    }
-    return typeof value === "object" && value !== null;
-  }, // isJson
-
   lang: function (str) {
     try {
       const spxlangfile = config.general.langfile || 'english.json';
@@ -608,27 +559,6 @@ module.exports = {
       return (errPrefix + FOLDERstr);
     }
   }, // GetDataFiles ended
-
-  GetTemplatesFromProfileFile: async function (FOLDERstr) {
-    // Return templates of the given project. Added in 1.1.4.
-    try {
-      let showFolder   = path.normalize(FOLDERstr);
-      let dataJSONfile = path.join(this.getDatarootFolder(), showFolder, 'profile.json'); // Changed in v1.3.1.
-      if (fs.existsSync(dataJSONfile)) {
-        logger.debug("Getting templates from " + dataJSONfile + "...");
-        let profileData  = await this.GetJsonData(dataJSONfile);
-        return [200,profileData.templates];
-      } else {
-        logger.error("No profile.json found in " + showFolder);
-        return [404,{"error":"No profile.json found for project " + showFolder + "."}];
-      }
-
-    }
-    catch (error) {
-      logger.error('Failed to read profile file from ' + FOLDERstr + ': ' + error);
-      return ('Failed to read profile file from: ' + FOLDERstr);
-    }
-  }, // GetTemplatesFromProfileFile ended
   
 
 
@@ -914,19 +844,6 @@ module.exports = {
     }
   },
 
-  shortifyName: function (fullString){
-    try {
-      // request ..... a long string, such as server asset url
-      // return ...... max length returned
-
-      let SERVER_URL = 'http://' + ip.address() + ':' + port;
-      let serverRemoved = fullString.split(SERVER_URL).join("");
-      return serverRemoved;
-    } catch (error) {
-      logger.error('ERROR in spx.shortifyName (fullString: ' + fullString + '): ' + error);  
-    }
-  }, // shortifyName
-
 
   strip: async function (html) {
     // Strip HTML tags from a string to sanitize it
@@ -1006,16 +923,6 @@ function lPad(nro,len,char){
   }
   let padded = padString + String(nro).trim();
   return padded.substring(padded.length - len, padded.length);
-}
-
-function checkInternetConnection(icheck) {
-  require('dns').lookup('google.com',function(err) {
-      if (err && err.code == "ENOTFOUND") {
-        icheck(false);
-      } else {
-        icheck(true);
-      }
-    })
 }
 
 function datarootSize () {

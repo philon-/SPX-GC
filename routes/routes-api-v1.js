@@ -29,7 +29,6 @@ const api = access.requireApiAccess; // public API access, see utils/spx_access.
 let apiCache = [] // used to cache [undocumented] API calls
 let ack = 'Sent request to SPX server. Acknowledgement is not to be expected.'
 let ack2 = 'Sent request to SPX Controller. Acknowledgement is not to be expected.'
-const apiHandler = require('../utils/api-handlers.js');
 const autoOut = require('../utils/spx_autoout.js');
 const rundownStore = require('../utils/rundown_store.js');
 const playoutService = require('../utils/playout_service.js');

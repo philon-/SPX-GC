@@ -6,7 +6,6 @@ var express = require("express");
 const router = express.Router();
 const path = require('path');
 const fs = require('fs');
-const moment = require('moment');
 const logger = require('../utils/logger');
 logger.debug('Application-route loading...');
 const spx = require('../utils/spx_server_functions.js');
@@ -1787,40 +1786,6 @@ function addTemplateToProfile(profileData, TemplatePath, showFolder, curFolder, 
 	})
 	return profileData;
 } // addTemplateToProfile ended
-
-
-async function orgGetDataFiles(FOLDERstr) {
-	logger.debug("Getting json files from " + FOLDERstr + "...");
-	let FOLDER = path.normalize(FOLDERstr);
-	let jsonData = {};
-	var key = 'files';
-	jsonData.folder = FOLDER;
-	jsonData[key] = [];
-	let id = 0;
-	try {
-		fs.readdirSync(FOLDER).forEach(file => {
-			let bname = path.basename(file, '.json');
-			logger.debug("Getting file " + bname + "...");
-			let ext = path.extname(file).toUpperCase();
-			if (ext == ".JSON") {
-				var stats = fs.statSync(path.join(FOLDER, file));
-				var datem = moment(stats.mtime, 'DD.MM.YYYY').format();
-				var filedata = {
-					id: id,
-					name: bname,
-					date: datem
-				};
-				id++;
-				jsonData[key].push(filedata);
-			}
-		});
-		return jsonData;
-	}
-	catch (error) {
-		logger.error('orgGetDataFiles / Failed to read folder ' + FOLDERstr + ': ' + error);
-		return (error);
-	}
-} // orgGetDataFiles ended
 
 
 async function GetTextFileData(fileref) {

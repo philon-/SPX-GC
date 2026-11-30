@@ -144,15 +144,6 @@ app.engine('handlebars', exphbs.engine({
       return options.inverse(this);
     },
 
-    // conditional IF helper return value A if "value" == "compareTo", B if not
-    ifValueMatch: function(value, compareTo, A, B ) {
-      if(value == compareTo) {
-        return A;
-      } else {
-        return B;
-      }
-    },
-
     // conditional IF helper
     itemCount: function(arr) {
       // console.log('a: ' + a + ', b: ' + b);
@@ -317,45 +308,6 @@ app.engine('handlebars', exphbs.engine({
       return html
     },
 
-    // populate filelist for the controller add CSV file view (for instance)
-    generateFileList(requestType) {
-
-      let folder = '' // folder to start to scan
-      let filter = '' // extensions to show ('csv' for example)
-      // requestType = search command, such as "CSV"
-
-      switch (requestType) {
-        case 'CSV':
-          folder = path.join(config.general.dataroot, currentShow, 'profile.json');
-          filter = 'csv';
-          break;
-
-        default:
-          logger.error('Unknown requestType ' + requestType + ', doing nothing');
-          return; // exit function
-          break;
-      }
-
-      let html="";
-      // get show profile
-      // iterate all templates
-      let profileFile = path.join(config.general.dataroot, currentShow, 'profile.json');
-      let showProfileData = spx.GetJsonData(profileFile) || {};
-      if(!showProfileData.templates) {
-        // if no templates assigned to this project
-        html += '<span style="display: inline-block; margin: 10px;padding: 0.6em 1.7em; background: #0000001c; color:#ffffff; font-size:0.7em; border-radius:2em; text-align:center;">' + spx.lang('warning.notemplates') + '</span>';
-        return html
-      } 
-      showProfileData.templates.forEach((template,i) => {
-        html += '<div onClick="addSelectedTemplate(' + i + ');" class="addTemplateItem row_accent' + esc(template.uicolor) + '">\n';
-        html += '<button type="button" class="addbtn bg_blue ripple" onClick="addSelectedTemplate(' + i + ');" style="float:right;">+</button>\n';
-        html += '<span class="templateName">' + esc(spx.prettifyName(template.relpath)) + '</span><BR>\n';
-        html += '<span class="templateDesc">' + esc(template.description) + '&nbsp;</span>\n';
-        html += '</div>\n';
-      });
-      return html
-    },
-
     // populate templatelist for the controller add template view
     generateTemplateList(currentShow) {
       let html="";
@@ -427,13 +379,6 @@ app.engine('handlebars', exphbs.engine({
         html += '<option value="' + OptionItem.value + '" ' + sel + '>' + OptionItem.text + '</option>';
       });
       return html
-    },
-
-
-
-    // return username
-    CurrentUserName() {
-      return global.user;
     },
 
     // populate out options for show config templates
@@ -605,12 +550,6 @@ app.engine('handlebars', exphbs.engine({
       } else {
         return '';
       }
-    },
-
-
-    // Make long strings nicer to look at
-    shortifyUIstrings(str) {
-        return spx.shortifyName(str);
     },
 
     // generate checkbox to appconfig
