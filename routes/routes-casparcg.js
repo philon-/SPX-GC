@@ -47,6 +47,7 @@ router.get('/requestInfo', (req, res) => {
   request.setTimeout(5000, () => answer(504, 'No reply from CasparCG [' + server.spxname + '].'));
   request.on('error', (error) => answer(502, 'CasparCG [' + server.spxname + '] error: ' + error.message));
   request.on('data', (data) => answer(200, data));
+  request.on('close', () => answer(502, 'CasparCG [' + server.spxname + '] closed the connection without a reply.'));
   request.connect(server.spxport, server.spxhost, () => request.write(command + '\r\n'));
 });
 

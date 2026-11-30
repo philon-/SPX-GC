@@ -75,23 +75,45 @@ function writeConfig(dir, port, general, casparcgServers = []) {
 }
 
 // A stand-in CasparCG server: accepts SPX's AMCP connection and records the
-// command lines it receives.
+// command lines it receives. Silent unless told to reply (respond, send).
 class FakeCasparCG {
   constructor() {
     this.commands = [];
     this.waiters = [];
     this.sockets = new Set();
+    this.handler = null;
     this.server = net.createServer((socket) => {
       this.sockets.add(socket);
       socket.on('close', () => this.sockets.delete(socket));
+      socket.on('error', () => {}); // e.g. SPX resets the connection
       let buffer = '';
       socket.on('data', (chunk) => {
         buffer += chunk;
         const lines = buffer.split('\r\n');
         buffer = lines.pop();
-        for (const line of lines.map((l) => l.trim()).filter(Boolean)) this._receive(line);
+        for (const line of lines.map((l) => l.trim()).filter(Boolean)) this._receive(line, socket);
       });
     });
+  }
+
+  // Calls handler(line, socket) for each command line received from now on
+  // (on any connection, after it is recorded). It can reply with
+  // socket.write('202 PLAY OK\r\n') or drop the connection with
+  // socket.resetAndDestroy(). respond(null) makes the fake silent again.
+  respond(handler) {
+    this.handler = handler;
+  }
+
+  // Writes raw data, such as a reply or part of one, to SPX's connections.
+  send(data) {
+    for (const s of this.sockets) s.write(data);
+  }
+
+  // Resets SPX's connections (TCP RST), so SPX gets a socket error, and
+  // keeps listening.
+  async resetConnections() {
+    for (const s of this.sockets) s.resetAndDestroy();
+    while (this.sockets.size > 0) await new Promise((r) => setTimeout(r, 20));
   }
 
   listen() {
@@ -111,8 +133,9 @@ class FakeCasparCG {
     }
   }
 
-  _receive(line) {
+  _receive(line, socket) {
     this.commands.push(line);
+    if (this.handler) this.handler(line, socket);
     this.waiters = this.waiters.filter((w) => {
       if (w.match(line)) {
         clearTimeout(w.timer);

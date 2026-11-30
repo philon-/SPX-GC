@@ -13,7 +13,8 @@ module.exports = {
       let outcome = false;
       config.casparcg.servers.forEach((item,index) => {
         // console.log('Iterating server ' + item.name + ', disabled = ' + item.disabled);
-        if (item.name == serverName && item.disabled == true) {
+        // Server names match case-insensitively, as in getSockIndex.
+        if (String(item.name).toLowerCase() == String(serverName).toLowerCase() && item.disabled == true) {
           outcome = true
         }
       });
