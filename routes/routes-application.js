@@ -1282,6 +1282,11 @@ router.post('/gc/controlvideo', spxAuth.CheckLogin, async (req, res) => {
 router.post('/gc/clearPlayouts', spxAuth.CheckLogin, async (req, res) => {
 	// Slightly improved in v.1.0.12
 	try {
+		// An unknown server is refused before anything is cleared.
+		let server = req.body.server || ''; // optional: all servers by default
+		if (server && !PlayoutCCG.getServerSocket(server)) {
+			return res.status(404).send('CasparCG server [' + server + '] is not configured.');
+		}
 		logger.verbose('Clearing all layers');
 		res.status(200).send('Graphics clear requests sent')  // ok 200 AJAX RESPONSE
 
@@ -1300,8 +1305,7 @@ router.post('/gc/clearPlayouts', spxAuth.CheckLogin, async (req, res) => {
 		}
 
 		// Clear CasparCG -------------------
-		if (!spx.CCGServersConfigured()) { return } // exit early, no need to do any CasparCG work
-		PlayoutCCG.clearChannelsFromGCServer(req.body.server) // server is optional
+		PlayoutCCG.clearChannelsFromGCServer(server)
 	}
 	catch (error) {
 		logger.error('Error in gc/clearPlayouts while clearing channels. [' + error + '].');

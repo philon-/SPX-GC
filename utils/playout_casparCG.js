@@ -22,23 +22,25 @@ module.exports = {
 
 
     clearChannelsFromGCServer: function (serverName='') {
+      // Clears channels 1-8 of the given server, or of every connected
+      // server when no name is given. Returns false (and clears nothing)
+      // when the named server is not configured.
       //TODO: add 2nd parameter an Array of layer numbers...
       let ClearAMCPCommand = 'CLEAR 1\r\n CLEAR 2\r\n CLEAR 3\r\n CLEAR 4\r\n CLEAR 5\r\n CLEAR 6\r\n CLEAR 7\r\n CLEAR 8\r\n';
+      let sockets = global.CCGSockets; // servers added to config after startup have no socket yet
       if (serverName) {
-        // clear the given server
-        global.CCGSockets[this.getSockIndex(serverName)].write(ClearAMCPCommand);
-      } else {
-        // clear all configured servers
-        if ( config.casparcg && config.casparcg.servers ) {
-          config.casparcg.servers.forEach((item,index) => {
-            global.CCGSockets[this.getSockIndex(item.name)].write(ClearAMCPCommand);
-          });
+        sockets = [this.getServerSocket(serverName)];
+        if (!sockets[0]) {
+          logger.warn('Cannot clear CasparCG server [' + serverName + ']: not configured.');
+          return false;
         }
       }
-    logger.verbose('Clearing CasparCG [server: ' + serverName + ']');
+      sockets.forEach((socket) => socket.write(ClearAMCPCommand));
+      logger.verbose('Clearing CasparCG [server: ' + serverName + ']');
+      return true;
   },
 
-  
+
   CGComponentFactory: function (fieldID, value) {
     // Generate template data entry XML for CasparCG.
     // decodeURIComponent and UnSwapCharacters() added here to workaround issue #5.
@@ -225,6 +227,13 @@ module.exports = {
 
 
 
+
+
+  getServerSocket: function (serverName) {
+    // The connection to the named CasparCG server (name matched
+    // case-insensitively), or undefined when there is none.
+    return global.CCGSockets.find((s) => String(s.spxname).toLowerCase() == String(serverName).toLowerCase());
+  },
 
 
   getSockIndex: function (SERVERNAME) {
