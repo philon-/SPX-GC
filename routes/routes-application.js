@@ -206,8 +206,17 @@ router.get('/config', spxAuth.CheckLogin, async (req, res) => {
 }); // get /config end
 
 router.post('/config', spxAuth.CheckLogin, async (req, res) => {
-	// save incoming json form data to config.json and reload the page
+	// Save the config page and show it again. The page sends only the
+	// general settings it shows, so they are merged into the current ones:
+	// the others (apikey, allowedOrigins, ...) are kept. The other sections
+	// are replaced with what the page sends.
 	let ConfigData = req.body;
+	const general = ConfigData && ConfigData.general;
+	if (!general || typeof general !== 'object' || Array.isArray(general)) {
+		logger.warn('router.post/config - refused a config without general settings.');
+		return res.status(400).send('Config must have general settings.');
+	}
+	ConfigData.general = { ...config.general, ...general };
 	if (req.body.NewName && req.body.NewHost && req.body.NewPort) {
 		// new server was added
 		var obj = {};
@@ -252,7 +261,7 @@ router.post('/config', spxAuth.CheckLogin, async (req, res) => {
 		res.render('view-appconfig', { recents: ConfigData.general.recents, layout: false, config: config, message: 'Changes saved', user: req.session.user });
 	} catch (error) {
 		logger.error('router.post/config - Error while saving file: ' + error);
-		res.render('view-appconfig', { recents: ConfigData.general.recents, layout: false, config: config, error: 'Error saving config: ' + error, user: req.session.user });
+		res.status(500).render('view-appconfig', { recents: ConfigData.general.recents, layout: false, config: config, error: 'Error saving config: ' + error, user: req.session.user });
 	}; //file written
 
 
@@ -863,7 +872,7 @@ router.get('/gc/:foldername/:filename/:mode?', spxAuth.CheckLogin, async (req, r
 		assetsFolder: assetsFolder,
 		disableConfigUI: disableConfigUI,
 		disableLRender: disableLRenderer,
-		autoplayLocalRenderer: config.general.autoplayLocalRenderer,
+		autoplayLocalRenderer: String(config.general.autoplayLocalRenderer) === 'true', // a boolean: written into a script
 		easteregg: easterImg,
 		easterText: easterTxt
 	});
@@ -1391,6 +1400,15 @@ router.post('/gc/renameRundown', spxAuth.CheckLogin, async (req, res) => {
 }); // renameRundown ended
 
 
+// Settings the controller page changes (toggleAutoplay, toggleLRendererHandler
+// and toggleNormalRenderer in static/js/spx_gc.js) and their allowed values.
+// Everything else is saved on the config page.
+const CONTROLLER_CONFIG_VALUES = {
+	autoplayLocalRenderer: [true, false],
+	disableLocalRenderer: [true, false],
+	renderer: ['normal', 'popup'],
+};
+
 router.post('/gc/saveConfigChanges', spxAuth.CheckLogin, async (req, res) => {
 	// Added in 1.1.0. Handles modification changes of given config items.
 	// Request: key / val pair as a data object.
@@ -1401,12 +1419,11 @@ router.post('/gc/saveConfigChanges', spxAuth.CheckLogin, async (req, res) => {
 		var ConfigFile = global.configfileref;
 		var ConfigData = await GetJsonData(ConfigFile);
 
-		let key = req.body.key || null;
-		let val = req.body.val;
-
-		// Fixed in v1.3.0 (check truthiness)
-		if (key == null || val == null || val == undefined) {
-			throw 'Key [' + key + '] or a supported value [' + val + '] was missing from request, skipping config save.';
+		const key = String(req.body.key);
+		const val = req.body.val;
+		if (!Object.hasOwn(CONTROLLER_CONFIG_VALUES, key) || !CONTROLLER_CONFIG_VALUES[key].includes(val)) {
+			logger.warn('saveConfigChanges: refused key [' + key + '] with value [' + String(val) + '].');
+			return res.status(400).send('This setting cannot be changed here, or the value is not valid.');
 		}
 
 		ConfigData.general[key] = val;

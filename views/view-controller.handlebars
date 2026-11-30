@@ -1238,7 +1238,7 @@
     function localRendererLoaded() {
       // console.log('Local renderer loaded!');
       document.getElementById('loaderHolder').style.display='none';
-      let AutoPlayEnabled = {{{autoplayLocalRenderer}}} || false;
+      let AutoPlayEnabled = {{autoplayLocalRenderer}};
       if (AutoPlayEnabled) {
         var items = document.querySelectorAll('[data-spx-onair]');
         items.forEach((item, index) => {
