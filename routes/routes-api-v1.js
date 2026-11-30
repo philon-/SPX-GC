@@ -10,8 +10,7 @@
 
 --------------------------------------------- */
 
-var express = require("express");
-const router = express.Router();
+const router = require('../utils/spx_routes.js').createRouter();
 const path = require('path');
 const fs = require('fs');
 const moment = require('moment');

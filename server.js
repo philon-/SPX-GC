@@ -779,6 +779,9 @@ app.use('/', ROUTEapp);
 const ROUTEccg = require('./routes/routes-casparcg.js');
 app.use('/CCG', access.requireUiAccess, ROUTEccg);
 
+// Last: answers errors from the routes above and from the body parser.
+app.use(require('./utils/spx_routes.js').errorHandler);
+
 process.on('uncaughtException', function(err) {
   logger.error('Uncaught Exception: ' + err);
   if(err.errno === 'EADDRINUSE') {

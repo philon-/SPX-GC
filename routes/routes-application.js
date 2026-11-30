@@ -2,8 +2,7 @@
 // --------------------------------------------
 // server routes (at "/")
 // --------------------------------------------
-var express = require("express");
-const router = express.Router();
+const router = require('../utils/spx_routes.js').createRouter();
 const path = require('path');
 const fs = require('fs');
 const logger = require('../utils/logger');
@@ -378,13 +377,8 @@ router.post('/show/:foldername/config/removeTemplate', spxAuth.CheckLogin, async
 		});
 	}
 
-	try {
-		await spx.writeFile(ProfileFile, profileData);
-		res.redirect('/show/' + showFolder + '/config')
-	} catch (error) {
-		logger.error('removeTemplate Error while saving file: ' + error);
-		res.status(500).send('Could not save the project: ' + error);
-	}; //file written
+	await spx.writeFile(ProfileFile, profileData);
+	res.redirect('/show/' + showFolder + '/config')
 }); // removeTemplate end
 
 router.post('/show/:foldername/config/removeExtra', spxAuth.CheckLogin, async (req, res) => {
@@ -399,13 +393,8 @@ router.post('/show/:foldername/config/removeExtra', spxAuth.CheckLogin, async (r
 	}
 	profileData.showExtras.CustomControls.splice(ExtraIndex, 1);
 	// spx.talk('Remving extra.');
-	try {
-		await spx.writeFile(ProfileFile, profileData);
-		res.redirect('/show/' + showFolder + '/config')
-	} catch (error) {
-		logger.error('removeExtra Error while saving file: ' + error);
-		res.status(500).send('Could not save the project: ' + error);
-	}; //file written
+	await spx.writeFile(ProfileFile, profileData);
+	res.redirect('/show/' + showFolder + '/config')
 }); // removeExtra end
 
 router.post('/show/:foldername/config/saveExtra', spxAuth.CheckLogin, async (req, res) => {
@@ -443,13 +432,8 @@ router.post('/show/:foldername/config/saveExtra', spxAuth.CheckLogin, async (req
 	}
 
 
-	try {
-		await spx.writeFile(ProfileFile, profileData);
-		res.redirect('/show/' + showFolder + '/config')
-	} catch (error) {
-		logger.error('saveExtra Error while saving file: ' + error);
-		res.status(500).send('Could not save the project: ' + error);
-	}; //file written
+	await spx.writeFile(ProfileFile, profileData);
+	res.redirect('/show/' + showFolder + '/config')
 }); // saveExtra end
 
 router.post(
@@ -470,50 +454,45 @@ router.post(
 			showFolder,
 			'profile.json',
 		);
-		try {
-			let profileData = await GetJsonData(ProfileFile);
-			if (!profileData || !Array.isArray(profileData.templates)) {
-				return res.status(404).send('Project not found.');
-			}
-			if (!profileData.templates[TemplateIdx]) {
-				return res.status(400).send('Invalid template index.');
-			}
-
-			// Save steps as otherwise they disappear when template is saved
-			let steps;
-			if (profileData.templates[TemplateIdx].steps) {
-				steps = profileData.templates[TemplateIdx].steps;
-			}
-
-			let newData = req.body.templateData;
-			let DataFieldArray;
-			try {
-				DataFieldArray = JSON.parse(decodeURI(newData && newData.DataFields));
-			} catch (error) {
-				return res.status(400).send('Invalid template data.');
-			}
-
-			if (profileData.projectFormat === 'OGRAF') {
-				let ografProps =
-					profileData.templates[TemplateIdx].ografProps || {};
-				newData.ografProps = ografProps;
-			}
-
-			profileData.templates[TemplateIdx] = newData; // replace an item in array
-
-			// Save steps to new data
-			if (steps) {
-				profileData.templates[TemplateIdx].steps = steps;
-			}
-
-			profileData.templates[TemplateIdx].DataFields = DataFieldArray;
-			// spx.talk('Saving template changes.');
-			await spx.writeFile(ProfileFile, profileData);
-			res.redirect('/show/' + showFolder + '/config');
-		} catch (error) {
-			logger.error('saveTemplate Error while saving file: ' + error);
-			res.status(500).send('Could not save the template: ' + error);
+		let profileData = await GetJsonData(ProfileFile);
+		if (!profileData || !Array.isArray(profileData.templates)) {
+			return res.status(404).send('Project not found.');
 		}
+		if (!profileData.templates[TemplateIdx]) {
+			return res.status(400).send('Invalid template index.');
+		}
+
+		// Save steps as otherwise they disappear when template is saved
+		let steps;
+		if (profileData.templates[TemplateIdx].steps) {
+			steps = profileData.templates[TemplateIdx].steps;
+		}
+
+		let newData = req.body.templateData;
+		let DataFieldArray;
+		try {
+			DataFieldArray = JSON.parse(decodeURI(newData && newData.DataFields));
+		} catch (error) {
+			return res.status(400).send('Invalid template data.');
+		}
+
+		if (profileData.projectFormat === 'OGRAF') {
+			let ografProps =
+				profileData.templates[TemplateIdx].ografProps || {};
+			newData.ografProps = ografProps;
+		}
+
+		profileData.templates[TemplateIdx] = newData; // replace an item in array
+
+		// Save steps to new data
+		if (steps) {
+			profileData.templates[TemplateIdx].steps = steps;
+		}
+
+		profileData.templates[TemplateIdx].DataFields = DataFieldArray;
+		// spx.talk('Saving template changes.');
+		await spx.writeFile(ProfileFile, profileData);
+		res.redirect('/show/' + showFolder + '/config');
 	},
 ); // saveTemplate end
 
@@ -529,17 +508,12 @@ router.post('/show/:foldername/config/saveGeneralSettings', spxAuth.CheckLogin, 
 	profileData.general = {};
 	profileData.general.background = req.body.background;
 
-	try {
-		await spx.writeFile(ProfileFile, profileData);
-		io.emit('SPXMessage2Client', {
-			spxcmd: 'setRendererBackgroundImage',
-			background: req.body.background
-		});
-		res.redirect('/show/' + showFolder + '/config')
-	} catch (error) {
-		logger.error('saveGeneralSettings Error while saving file: ' + error);
-		res.status(500).send('Could not save the project: ' + error);
-	}; //file written
+	await spx.writeFile(ProfileFile, profileData);
+	io.emit('SPXMessage2Client', {
+		spxcmd: 'setRendererBackgroundImage',
+		background: req.body.background
+	});
+	res.redirect('/show/' + showFolder + '/config')
 }); // saveGeneralSettings end
 
 router.post('/show/:foldername/config', spxAuth.CheckLogin, async (req, res) => {
@@ -684,26 +658,21 @@ router.post('/shows/', spxAuth.CheckLogin, async (req, res) => {
 	let targetFolder = path.join(config.general.dataroot, req.body.foldername);
 	let targetDataFo = path.join(config.general.dataroot, req.body.foldername, "data");
 	let folderListAsJSON = ""
-	try {
-		if (fs.existsSync(targetFolder)) {
-			folderListAsJSON = await spx.GetSubfolders(config.general.dataroot);
-			res.render('view-shows', { layout: false, folders: folderListAsJSON, error: 'Folder exists, try again with another name.', user: req.session.user });
-		}
-		else {
-			fs.mkdirSync(targetFolder);
-			fs.mkdirSync(targetDataFo);
+	if (fs.existsSync(targetFolder)) {
+		folderListAsJSON = await spx.GetSubfolders(config.general.dataroot);
+		res.render('view-shows', { layout: false, folders: folderListAsJSON, error: 'Folder exists, try again with another name.', user: req.session.user });
+	}
+	else {
+		fs.mkdirSync(targetFolder);
+		fs.mkdirSync(targetDataFo);
 
-			// save a new empty profile.json
-			let profileFile = {};
-			profileFile.projectFormat = projectFormat;
-			let profileFilePath = path.join(targetFolder, 'profile.json');
-			await spx.writeFile(profileFilePath, profileFile);
+		// save a new empty profile.json
+		let profileFile = {};
+		profileFile.projectFormat = projectFormat;
+		let profileFilePath = path.join(targetFolder, 'profile.json');
+		await spx.writeFile(profileFilePath, profileFile);
 
-			res.redirect('/show/' + req.body.foldername + '/config');
-		}
-	} catch (error) {
-		logger.error('Error while creating project ' + targetFolder + ': ' + error);
-		res.status(500).send('Could not create the project: ' + error);
+		res.redirect('/show/' + req.body.foldername + '/config');
 	}
 }); // post /shows/ end
 
@@ -726,14 +695,9 @@ router.post('/show/:foldername', spxAuth.CheckLogin, async (req, res) => {
 	else {
 		// file was not there
 		// spx.talk('Adding a new empty rundown file...');
-		try {
-			let EmptyJSON = {};
-			await spx.writeFile(datafile, EmptyJSON);
-			res.redirect('/gc/' + req.params.foldername + '/' + req.body.filebasename);
-		} catch (error) {
-			logger.error('Error while creating file: ' + error);
-			res.status(500).send('Could not create the rundown: ' + error);
-		}; //file written
+		let EmptyJSON = {};
+		await spx.writeFile(datafile, EmptyJSON);
+		res.redirect('/gc/' + req.params.foldername + '/' + req.body.filebasename);
 	}
 }); // post /show/:foldername end
 
@@ -782,15 +746,9 @@ router.delete('/shows/:foldername', spxAuth.CheckLogin, async (req, res) => {
 		}
 	}
 
-	try {
-		deleteFolderRecursive(datafolder);
-		rundownStore.removeFolder(datafolder); // its rundowns can no longer be played from memory
-		logger.verbose('Deleted folder: ' + datafolder);
-	}
-	catch (error) {
-		logger.error('Error while deleting ' + datafolder + ': ' + error)
-		return res.status(500).send('Could not delete the project: ' + error);
-	}
+	deleteFolderRecursive(datafolder);
+	rundownStore.removeFolder(datafolder); // its rundowns can no longer be played from memory
+	logger.verbose('Deleted folder: ' + datafolder);
 	const folderListAsJSON = await spx.GetSubfolders(config.general.dataroot);
 	res.render('view-shows', { layout: false, folders: folderListAsJSON, errorMsg: '', user: req.session.user });
 
@@ -912,7 +870,7 @@ router.post('/gc/:foldername/:filename/', spxAuth.CheckLogin, async (req, res) =
 	switch (data.command) {
 
 		case 'importCSVdata':
-			try {
+			{
 				// CSV IMPORT function. The source CSV must have been exported via the EXPORT function.
 				let fieldsFound = false; // check at the end
 				logger.verbose('Importing CSV from ' + data.curFolder + '/' + data.importFile + ' to be appended to ' + data.RundownFile);
@@ -1145,16 +1103,13 @@ router.post('/gc/:foldername/:filename/', spxAuth.CheckLogin, async (req, res) =
 				} else {
 					res.redirect('/gc/' + data.foldername + '/' + data.filebasename + '?msg=invalidCSV');
 				}
-			} catch (error) {
-				logger.error('importCSVdata Error: ' + error);
-				res.status(500).send('CSV import failed: ' + error);
 			}
 
 			break;
 
 		case 'addAllItemsToRundown':
 			// ADD ALL TEMPLATES TO RUNDOWN /// Added in 1.2.0
-			try {
+			{
 				logger.verbose('Adding all show profile templates to rundown ' + data.listname);
 				showprofile = path.join(config.general.dataroot, data.foldername, 'profile.json');
 				profileDataJSONobj = await GetJsonData(showprofile);
@@ -1173,15 +1128,12 @@ router.post('/gc/:foldername/:filename/', spxAuth.CheckLogin, async (req, res) =
 				}
 				res.redirect('/gc/' + data.foldername + '/' + data.listname);
 				return;
-			} catch (error) {
-				logger.error('addAllItemsToRundown Error while saving file: ' + error);
-				res.status(500).send('Could not add items: ' + error);
-			}; //file written
+			}
 			break;
 
 		case 'addItemToRundown':
 			// ADD TEMPLATE ITEM TO RUNDOWN ///////
-			try {
+			{
 				logger.verbose('Adding show profile template[' + data.templateindex + '] to rundown ' + data.listname);
 				showprofile = path.join(config.general.dataroot, data.foldername, 'profile.json');
 				profileDataJSONobj = await GetJsonData(showprofile);
@@ -1198,16 +1150,13 @@ router.post('/gc/:foldername/:filename/', spxAuth.CheckLogin, async (req, res) =
 				}
 				res.redirect('/gc/' + data.foldername + '/' + data.listname);
 				return;
-			} catch (error) {
-				logger.error('addItemToRundown Error while saving file: ' + error);
-				res.status(500).send('Could not add item: ' + error);
-			}; //file written
+			}
 			break;
 
 		case 'removeItemFromRundown':
 			// REMOVE TEMPLATE ITEM FROM RUNDOWN (without reloading page) ///////////////////////////////////////////////////////////////////////////
 			logger.verbose('Removing template epoch [' + data.epoch + '] from rundown ' + data.listname);
-			try {
+			{
 				const saved = await rundownStore.update(data.datafile, (rundown) => {
 					spx.RemoveFilepathKey(rundown); // Added in 1.3.0
 					const templateIndex = (rundown.templates || []).findIndex((template) => template.itemID == data.epoch);
@@ -1220,17 +1169,14 @@ router.post('/gc/:foldername/:filename/', spxAuth.CheckLogin, async (req, res) =
 					throw 'Rundown file not found: ' + data.datafile;
 				}
 				res.status(200).send('Item removed ok.'); // ok 200 AJAX RESPONSE
-			} catch (error) {
-				logger.error('removeItemFromRundown Error while saving file: ' + error);
-				res.status(500).send('Could not remove item: ' + error);
-			}; //file written
+			}
 			break;
 
 		case 'duplicateRundownItem':
 			// CLONE TEMPLATE ITEM ON RUNDOWN (without reloading page) ///////////////////////////////////////////////////////////////////////////
 
 			logger.verbose('Cloning item [' + data.sourceEpoch + '] to [' + data.cloneEpoch + '] in file [' + data.listname + '].');
-			try {
+			{
 				const saved = await rundownStore.update(data.datafile, (rundown) => {
 					const sourceIndex = (rundown.templates || []).findIndex((template) => template.itemID == data.sourceEpoch);
 					if (sourceIndex === -1) {
@@ -1245,10 +1191,7 @@ router.post('/gc/:foldername/:filename/', spxAuth.CheckLogin, async (req, res) =
 					throw 'Rundown file not found: ' + data.datafile;
 				}
 				res.status(200).send('Item duplicated ok.'); // ok 200 AJAX RESPONSE
-			} catch (error) {
-				logger.error('duplicateRundownItem Error while saving file: ' + error);
-				res.status(500).send('Could not duplicate item: ' + error);
-			}; //file written
+			}
 			break;
 
 		case 'saveRundownItemModifications':
@@ -1273,66 +1216,50 @@ router.post('/gc/playout', spxAuth.CheckLogin, async (req, res) => {
 router.post('/gc/playaudio', spxAuth.CheckLogin, (req, res) => {
 	// handle incoming sound fx requests
 	// TODO: Enable this playaudio ajax call for template based audio triggers!
-	try {
-		logger.info('gc/playaudio ' + req.body.sound + ', ' + req.body.info, null, 4);
-		spx.playAudio(req.body.sound, req.body.info);
-		res.status(200).send('Playaudio command processed.'); // ok 200 AJAX RESPONSE
-	} catch (error) {
-		logger.error('ERROR, unable to send playaudio command. Server up? ' + error)
-		res.status(500).send('Server error in /gc/playaudio [' + error + '].')  // error 500 AJAX RESPONSE
-	}
+	logger.info('gc/playaudio ' + req.body.sound + ', ' + req.body.info, null, 4);
+	spx.playAudio(req.body.sound, req.body.info);
+	res.status(200).send('Playaudio command processed.'); // ok 200 AJAX RESPONSE
 }); // playaudio ended
 
 
 router.post('/gc/controlvideo', spxAuth.CheckLogin, async (req, res) => {
-	try {
-		// handle video commands
-		logger.debug('Forwarding command to PlayoutCCG.VideoPlayerController');
-		const refused = PlayoutCCG.VideoPlayerController(req.body);
-		if (refused) {
-			logger.warn('/gc/controlvideo: ' + refused.message);
-			return res.status(refused.status).send(refused.message);
-		}
-		res.status(200).send('All ok'); // ok 200 AJAX RESPONSE
-	} catch (error) {
-		logger.error('Server error in /gc/controlvideo. Server up? ' + error)
-		res.status(500).send('Server error in /gc/controlvideo: ' + error);  // error 500 AJAX RESPONSE
+	// handle video commands
+	logger.debug('Forwarding command to PlayoutCCG.VideoPlayerController');
+	const refused = PlayoutCCG.VideoPlayerController(req.body);
+	if (refused) {
+		logger.warn('/gc/controlvideo: ' + refused.message);
+		return res.status(refused.status).send(refused.message);
 	}
+	res.status(200).send('All ok'); // ok 200 AJAX RESPONSE
 }); // control ended
 
 
 router.post('/gc/clearPlayouts', spxAuth.CheckLogin, async (req, res) => {
 	// Slightly improved in v.1.0.12
-	try {
-		// An unknown server is refused before anything is cleared.
-		let server = req.body.server || ''; // optional: all servers by default
-		if (server && !PlayoutCCG.getServerSocket(server)) {
-			return res.status(404).send('CasparCG server [' + server + '] is not configured.');
-		}
-		logger.verbose('Clearing all layers');
-		res.status(200).send('Graphics clear requests sent')  // ok 200 AJAX RESPONSE
-
-		// Clear Webplayout ---------------------------
-		io.emit('SPXMessage2Client', { spxcmd: 'clearAllLayers' }); // clear webrenderers
-		io.emit('SPXMessage2Controller', { APIcmd: 'RundownAllStatesToStopped' }); // stop UI and save stopped values to rundown
-
-		// Change all items to offair on the playlist file
-		if (req.body.datafile) {
-			await rundownStore.update(path.normalize(req.body.datafile), (rundown) => {
-				(rundown.templates || []).forEach((item) => {
-					item.onair = "false"
-				});
-				rundown.updated = new Date().toISOString();
-			});
-		}
-
-		// Clear CasparCG -------------------
-		PlayoutCCG.clearChannelsFromGCServer(server)
+	// An unknown server is refused before anything is cleared.
+	let server = req.body.server || ''; // optional: all servers by default
+	if (server && !PlayoutCCG.getServerSocket(server)) {
+		return res.status(404).send('CasparCG server [' + server + '] is not configured.');
 	}
-	catch (error) {
-		logger.error('Error in gc/clearPlayouts while clearing channels. [' + error + '].');
-		if (!res.headersSent) res.status(500).send('SPX error in gc/clearPlayouts [' + error + '].')  // error 500 AJAX RESPONSE
-	};
+	logger.verbose('Clearing all layers');
+	res.status(200).send('Graphics clear requests sent')  // ok 200 AJAX RESPONSE
+
+	// Clear Webplayout ---------------------------
+	io.emit('SPXMessage2Client', { spxcmd: 'clearAllLayers' }); // clear webrenderers
+	io.emit('SPXMessage2Controller', { APIcmd: 'RundownAllStatesToStopped' }); // stop UI and save stopped values to rundown
+
+	// Change all items to offair on the playlist file
+	if (req.body.datafile) {
+		await rundownStore.update(path.normalize(req.body.datafile), (rundown) => {
+			(rundown.templates || []).forEach((item) => {
+				item.onair = "false"
+			});
+			rundown.updated = new Date().toISOString();
+		});
+	}
+
+	// Clear CasparCG -------------------
+	PlayoutCCG.clearChannelsFromGCServer(server)
 
 }); // clearPlayouts ended
 
@@ -1342,29 +1269,23 @@ router.post('/gc/sortTemplates', spxAuth.CheckLogin, async (req, res) => {
 	// Request: data with newTemplateOrderArr -array (of epochs)
 	// Returns: AJAX response
 	logger.verbose('Sorting templates in ' + req.body.rundownfile + ' to ' + req.body.newTemplateOrderArr);
-	try {
-		const saved = await rundownStore.update(path.normalize(req.body.rundownfile), (rundown) => {
-			let TempArr = [];
-			req.body.newTemplateOrderArr.forEach(function (sortedID) {
-				rundown.templates.forEach(function (template, templateIndex) {
-					if (template.itemID === sortedID) {
-						logger.debug("Sorting. Saving to position " + templateIndex + " itemID " + sortedID);
-						TempArr.push(template);
-					}
-				})
-			});
-			rundown.templates = TempArr;
-			rundown.updated = new Date().toISOString();
+	const saved = await rundownStore.update(path.normalize(req.body.rundownfile), (rundown) => {
+		let TempArr = [];
+		req.body.newTemplateOrderArr.forEach(function (sortedID) {
+			rundown.templates.forEach(function (template, templateIndex) {
+				if (template.itemID === sortedID) {
+					logger.debug("Sorting. Saving to position " + templateIndex + " itemID " + sortedID);
+					TempArr.push(template);
+				}
+			})
 		});
-		if (!saved) {
-			throw 'Rundown file not found: ' + req.body.rundownfile;
-		}
-		res.status(200).send('Rundown sorting saved.'); // ok 200 AJAX RESPONSE
+		rundown.templates = TempArr;
+		rundown.updated = new Date().toISOString();
+	});
+	if (!saved) {
+		throw 'Rundown file not found: ' + req.body.rundownfile;
 	}
-	catch (error) {
-		logger.error('Error in /gc/sortTemplates while sorting data. [' + error + '].');
-		res.status(500).send('Server error in /gc/sortTemplates [' + error + '].')  // error 500 AJAX RESPONSE
-	};
+	res.status(200).send('Rundown sorting saved.'); // ok 200 AJAX RESPONSE
 }); // sortTemplates ended
 
 
@@ -1377,14 +1298,8 @@ router.post('/gc/duplicateRundown', spxAuth.CheckLogin, async (req, res) => {
 		return res.status(400).send('Project and rundown names are required.');
 	}
 	let filerefe = path.normalize(path.join(config.general.dataroot, foldname, 'data', filename));
-	try {
-		await spx.duplicateFile(filerefe, ' copy');
-		res.status(200).send('Item duplicated.'); // ok 200 AJAX RESPONSE
-	} catch (error) {
-		let errmsg = 'Server error in /gc/duplicateRundown [' + error + ']';
-		logger.error(errmsg);
-		res.status(500).send(errmsg)  // error 500 AJAX RESPONSE   
-	}
+	await spx.duplicateFile(filerefe, ' copy');
+	res.status(200).send('Item duplicated.'); // ok 200 AJAX RESPONSE
 }); // duplicateRundown ended
 
 
@@ -1398,17 +1313,11 @@ router.post('/gc/renameRundown', spxAuth.CheckLogin, async (req, res) => {
 		return res.status(400).send('Invalid new name.');
 	}
 	let fileref = path.normalize(path.join(config.general.dataroot, foldnam, 'data', orgname));
-	try {
-		await rundownStore.withLock(fileref, async () => {
-			await spx.renameRundown(fileref, newname);
-			rundownStore.remove(fileref);
-		});
-		res.status(200).send('Item renamed.'); // ok 200 AJAX RESPONSE
-	} catch (error) {
-		let errmsg = 'Server error in /gc/renameRundown [' + error + ']';
-		logger.error(errmsg);
-		res.status(500).send(errmsg)  // error 500 AJAX RESPONSE   
-	}
+	await rundownStore.withLock(fileref, async () => {
+		await spx.renameRundown(fileref, newname);
+		rundownStore.remove(fileref);
+	});
+	res.status(200).send('Item renamed.'); // ok 200 AJAX RESPONSE
 }); // renameRundown ended
 
 
@@ -1427,28 +1336,21 @@ router.post('/gc/saveConfigChanges', spxAuth.CheckLogin, async (req, res) => {
 	// Returns: Ajax response
 
 	logger.verbose('Overwriting config with updated values.');
-	try {
-		var ConfigFile = global.configfileref;
-		var ConfigData = await GetJsonData(ConfigFile);
+	var ConfigFile = global.configfileref;
+	var ConfigData = await GetJsonData(ConfigFile);
 
-		const key = String(req.body.key);
-		const val = req.body.val;
-		if (!Object.hasOwn(CONTROLLER_CONFIG_VALUES, key) || !CONTROLLER_CONFIG_VALUES[key].includes(val)) {
-			logger.warn('saveConfigChanges: refused key [' + key + '] with value [' + String(val) + '].');
-			return res.status(400).send('This setting cannot be changed here, or the value is not valid.');
-		}
+	const key = String(req.body.key);
+	const val = req.body.val;
+	if (!Object.hasOwn(CONTROLLER_CONFIG_VALUES, key) || !CONTROLLER_CONFIG_VALUES[key].includes(val)) {
+		logger.warn('saveConfigChanges: refused key [' + key + '] with value [' + String(val) + '].');
+		return res.status(400).send('This setting cannot be changed here, or the value is not valid.');
+	}
 
-		ConfigData.general[key] = val;
-		global.config = ConfigData; // update mem version also
-		await spx.writeFile(ConfigFile, ConfigData);
-		let response = ['Config changed']
-		res.status(200).send(response); // ok 200 AJAX RESPONSE
-	} catch (error) {
-		console.error('ERROR', error);
-		let errmsg = 'Server error in /gc/saveConfigChanges [' + error + ']';
-		logger.error(errmsg);
-		res.status(500).send(errmsg)  // error 500 AJAX RESPONSE
-	};
+	ConfigData.general[key] = val;
+	global.config = ConfigData; // update mem version also
+	await spx.writeFile(ConfigFile, ConfigData);
+	let response = ['Config changed']
+	res.status(200).send(response); // ok 200 AJAX RESPONSE
 }); // saveConfigChanges ended
 
 
@@ -1457,36 +1359,29 @@ router.post('/gc/saveItemChanges', spxAuth.CheckLogin, async (req, res) => {
 	// Request: form data as JSON
 	// Returns: Ajax response
 	logger.verbose('Overwriting a template itemID [' + req.body.epoch + '] in rundown [' + req.body.rundownfile + '] with updated values.');
-	try {
-		// spx.talk('Saving template changes from rundown.');
-		var DataFieldsForCollapsePreview;
-		const saved = await rundownStore.update(path.normalize(req.body.rundownfile), (rundown) => {
-			spx.RemoveFilepathKey(rundown); // Added in 1.3.0
-			rundown.templates.forEach((template) => {
-				if (template.itemID == req.body.epoch) {
-					req.body.DataFields.forEach(function (PostField) {
-						template.DataFields.forEach(function (JsonField) {
-							if (PostField.field == JsonField.field) {
-								JsonField.value = PostField.value;
-							}
-						});
-						DataFieldsForCollapsePreview = template.DataFields;
+	// spx.talk('Saving template changes from rundown.');
+	var DataFieldsForCollapsePreview;
+	const saved = await rundownStore.update(path.normalize(req.body.rundownfile), (rundown) => {
+		spx.RemoveFilepathKey(rundown); // Added in 1.3.0
+		rundown.templates.forEach((template) => {
+			if (template.itemID == req.body.epoch) {
+				req.body.DataFields.forEach(function (PostField) {
+					template.DataFields.forEach(function (JsonField) {
+						if (PostField.field == JsonField.field) {
+							JsonField.value = PostField.value;
+						}
 					});
-				}
-			});
+					DataFieldsForCollapsePreview = template.DataFields;
+				});
+			}
 		});
-		if (!saved) {
-			throw 'Rundown file not found: ' + req.body.rundownfile;
-		}
-		var htmlSnippetForCollapse = spx.generateCollapsedHeadline(DataFieldsForCollapsePreview);
-		let response = ['Item changes saved', htmlSnippetForCollapse]
-		res.status(200).send(response); // ok 200 AJAX RESPONSE
-	} catch (error) {
-		console.error('ERROR', error);
-		let errmsg = 'Server error in /gc/saveItemChanges [' + error + ']';
-		logger.error(errmsg);
-		res.status(500).send(errmsg)  // error 500 AJAX RESPONSE
-	};
+	});
+	if (!saved) {
+		throw 'Rundown file not found: ' + req.body.rundownfile;
+	}
+	var htmlSnippetForCollapse = spx.generateCollapsedHeadline(DataFieldsForCollapsePreview);
+	let response = ['Item changes saved', htmlSnippetForCollapse]
+	res.status(200).send(response); // ok 200 AJAX RESPONSE
 }); // saveItemChanges ended
 
 

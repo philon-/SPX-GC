@@ -2,8 +2,7 @@
 // -----------------------------------------
 // Handle Express server routes for the API (at "/api/")
 // -----------------------------------------
-var express = require("express");
-const router = express.Router();
+const router = require('../utils/spx_routes.js').createRouter();
 const path = require('path');
 const fs = require('fs');
 const moment = require('moment');
@@ -119,71 +118,59 @@ router.post('/readExcelData', async (req, res) => {
   // this just dumps data out as-is.
   // var excelFile = path.join(__dirname, '..', 'ASSETS', req.body.filename); // fails when packaged
   // Improved in 1.1.1 - Return cached data also if fileref is empty (for some reason).
-  try {
-    // Templates call this without a login: only files inside ASSETS.
-    var excelFile = resolveInside(path.join(spx.getStartUpFolder(), 'ASSETS'), req.body.filename || '');
-    if (!excelFile) {
-      logger.warn('readExcelData: file outside ASSETS refused: ' + req.body.filename);
-      return res.status(403).send('Excel files must be inside the ASSETS folder.');
-    }
-    var workSheetsData;
-    let timenow = Date.now(); 
-    // console.log('Excel cache age ' + (timenow - excel.readtime) + ' ms');
+  // Templates call this without a login: only files inside ASSETS.
+  var excelFile = resolveInside(path.join(spx.getStartUpFolder(), 'ASSETS'), req.body.filename || '');
+  if (!excelFile) {
+    logger.warn('readExcelData: file outside ASSETS refused: ' + req.body.filename);
+    return res.status(403).send('Excel files must be inside the ASSETS folder.');
+  }
+  var workSheetsData;
+  let timenow = Date.now(); 
+  // console.log('Excel cache age ' + (timenow - excel.readtime) + ' ms');
 
-    if ( excel.data && excel.filename == req.body.filename && (timenow - excel.readtime) <= 1000 || !req.body.filename ) { /* milliseconds */
-      // sama data requested less than a second ago, return data from memory
-      logger.verbose('Returning cached Excel data from memory')
-      workSheetsData = excel.data;
-      // console.log('Returning CACHED Excel data.\n');
-    } else {
-      // get it from Excel file
-      logger.verbose('Returning Excel data from FILE and saving to cache.')
-      workSheetsData = xlsx.parse(excelFile);
-      // console.log('Returning Excel FILE data and caching it.\n');
+  if ( excel.data && excel.filename == req.body.filename && (timenow - excel.readtime) <= 1000 || !req.body.filename ) { /* milliseconds */
+    // sama data requested less than a second ago, return data from memory
+    logger.verbose('Returning cached Excel data from memory')
+    workSheetsData = excel.data;
+    // console.log('Returning CACHED Excel data.\n');
+  } else {
+    // get it from Excel file
+    logger.verbose('Returning Excel data from FILE and saving to cache.')
+    workSheetsData = xlsx.parse(excelFile);
+    // console.log('Returning Excel FILE data and caching it.\n');
 
-      // cache excel data to a global variable
-      global.excel.readtime = Date.now();
-      global.excel.filename = req.body.filename;
-      global.excel.data = workSheetsData;
-    }
+    // cache excel data to a global variable
+    global.excel.readtime = Date.now();
+    global.excel.filename = req.body.filename;
+    global.excel.data = workSheetsData;
+  }
 
-    
-    logger.verbose('OK API read Excel data from ' + excelFile);
-    res.status(200).send(workSheetsData); // ok 200 AJAX RESPONSE
-    return;
-  } catch (error) {
-    logger.error('Error in api/readExcelData while reading Excel ' + excelFile + ": " + error);
-    res.status(500).send(error);  }; // Server error
-    return;
+  logger.verbose('OK API read Excel data from ' + excelFile);
+  res.status(200).send(workSheetsData); // ok 200 AJAX RESPONSE
 }); // POST readExcelData to get Excel data from file
 
 
 router.post('/savefile/:filebasename', ui, async (req, res) => {
   spx.talk('Saving file ' + req.params.filebasename);
   let datafile = '';
-  try {
-    if (!req.params.filebasename) {
-      throw new Error("Filename missing, cannot save file.");
+  if (!req.params.filebasename) {
+    throw new Error("Filename missing, cannot save file.");
+  }
+  datafile = resolveInside(directoryPath, req.params.filebasename + '.json');
+  if (!datafile) {
+    return res.status(403).send('Files can only be saved inside the dataroot folder.');
+  }
+  logger.debug('Saving file ' + datafile + '...');
+  let data = req.body;
+  // A rundown held in memory (see utils/rundown_store.js) gets the new
+  // data too, so a later play does not write the old copy over it.
+  await rundownStore.withLock(datafile, async () => {
+    if (rundownStore.get(datafile)) {
+      rundownStore.set(datafile, data);
     }
-    datafile = resolveInside(directoryPath, req.params.filebasename + '.json');
-    if (!datafile) {
-      return res.status(403).send('Files can only be saved inside the dataroot folder.');
-    }
-    logger.debug('Saving file ' + datafile + '...');
-    let data = req.body;
-    // A rundown held in memory (see utils/rundown_store.js) gets the new
-    // data too, so a later play does not write the old copy over it.
-    await rundownStore.withLock(datafile, async () => {
-      if (rundownStore.get(datafile)) {
-        rundownStore.set(datafile, data);
-      }
-      await spx.writeFile(datafile,data);
-    });
-    res.status(200).send('OK, created file ' + datafile); // ok 200 AJAX RESPONSE
-  } catch (error) {
-    logger.error('Error while saving ' + datafile + ': ' + error);
-    res.status(500).send(String(error));
-  }; //file written
+    await spx.writeFile(datafile,data);
+  });
+  res.status(200).send('OK, created file ' + datafile); // ok 200 AJAX RESPONSE
 }); // POST savefile API route ended
 
 router.post('/saverundownfile/:projectName/:rundownName', ui, async (req, res) => {
@@ -191,173 +178,163 @@ router.post('/saverundownfile/:projectName/:rundownName', ui, async (req, res) =
   // Used by extensions that will modify rundowns and save them back to the server.
   // This will also send a message to the UI to request a reload.
   logger.verbose('Saving rundown file ' + req.params.rundownName + ' in project ' + req.params.projectName + '...');
-  try {
-    if (!isPlainName(req.params.projectName) || !isPlainName(req.params.rundownName)) {
-      return res.status(400).send('Project and rundown must be plain names.');
-    }
-    let datafile = resolveInside(directoryPath, req.params.projectName, 'data', req.params.rundownName + '.json');
-    if (!datafile) {
-      return res.status(403).send('Rundowns can only be saved inside the dataroot folder.');
-    }
-    logger.debug('Saving rundown file ' + datafile + '...');
-    // Through the rundown store, so a later play does not write the old
-    // in-memory copy over these changes.
-    await rundownStore.withLock(datafile, async () => {
-      const data = req.body;
-      spx.appendProjectFile(data, datafile);
-      rundownStore.set(datafile, data);
-      await spx.writeFile(datafile, data);
-    });
-    io.emit('SPXMessage2Client', {
-      spxcmd: "showMessageSlider",
-      msg:    "⛔ Rundown data was modified by API. Reload view!",
-      type:   "warn",
-      persist: true
-    });
-    res.status(200).send('OK, created file ' + datafile); // ok 200 AJAX RESPONSE
-  } catch (error) {
-    logger.error('Error in api/saverundownfile' + error);
-    res.status(500).send(error);
-  }; //file written
+  if (!isPlainName(req.params.projectName) || !isPlainName(req.params.rundownName)) {
+    return res.status(400).send('Project and rundown must be plain names.');
+  }
+  let datafile = resolveInside(directoryPath, req.params.projectName, 'data', req.params.rundownName + '.json');
+  if (!datafile) {
+    return res.status(403).send('Rundowns can only be saved inside the dataroot folder.');
+  }
+  logger.debug('Saving rundown file ' + datafile + '...');
+  // Through the rundown store, so a later play does not write the old
+  // in-memory copy over these changes.
+  await rundownStore.withLock(datafile, async () => {
+    const data = req.body;
+    spx.appendProjectFile(data, datafile);
+    rundownStore.set(datafile, data);
+    await spx.writeFile(datafile, data);
+  });
+  io.emit('SPXMessage2Client', {
+    spxcmd: "showMessageSlider",
+    msg:    "⛔ Rundown data was modified by API. Reload view!",
+    type:   "warn",
+    persist: true
+  });
+  res.status(200).send('OK, created file ' + datafile); // ok 200 AJAX RESPONSE
 }); // POST savefile API route ended
 
 
 router.post('/exportCSVfile', ui, async (req, res) => {
   // console.log('Exporting CSV...');
-  try {
-    let showFolder  = req.body.foldername || "";
-    let datafile    = req.body.datafile || "";
-    if (!isPlainName(showFolder) || !isPlainName(datafile)) {
-      return res.status(400).send('foldername and datafile must be plain names.');
-    }
-    let dataJSONfile= path.join(spx.getDatarootFolder(), showFolder, 'data', datafile + '.json'); // Changed in 1.3.1
-    let rundownData = await spx.GetJsonData(dataJSONfile);
-    let CSVdata = ''
+  let showFolder  = req.body.foldername || "";
+  let datafile    = req.body.datafile || "";
+  if (!isPlainName(showFolder) || !isPlainName(datafile)) {
+    return res.status(400).send('foldername and datafile must be plain names.');
+  }
+  let dataJSONfile= path.join(spx.getDatarootFolder(), showFolder, 'data', datafile + '.json'); // Changed in 1.3.1
+  let rundownData = await spx.GetJsonData(dataJSONfile);
+  let CSVdata = ''
 
-    let item_description,
-        item_playserver,
-        item_playchannel,
-        item_playlayer,
-        item_webplayout,
-        item_out,
-        item_uicolor,
-        item_dataformat,
-        item_relpath,
-        item_graphicPath,
-        item_version,
-        item_id
+  let item_description,
+      item_playserver,
+      item_playchannel,
+      item_playlayer,
+      item_webplayout,
+      item_out,
+      item_uicolor,
+      item_dataformat,
+      item_relpath,
+      item_graphicPath,
+      item_version,
+      item_id
 
-    rundownData.templates.forEach((item,index) => {
-      // console.log('Iterating template index ' + index);
-      if (item.itemID == req.body.itemID) {
-        // This is the template to process.
-        // console.log('Exporting template ' + item.itemID);
+  rundownData.templates.forEach((item,index) => {
+    // console.log('Iterating template index ' + index);
+    if (item.itemID == req.body.itemID) {
+      // This is the template to process.
+      // console.log('Exporting template ' + item.itemID);
 
-        item_description = item.description || '';
-        item_playserver  = item.playserver  || '';
-        item_playchannel = item.playchannel || '1';
-        item_playlayer   = item.playlayer || '10';
-        item_webplayout  = item.webplayout  || '10';
-        item_out         = item.out || 'manual';
-        item_uicolor     = item.uicolor || '0';
-        item_dataformat  = item.dataformat || 'json';
-        item_relpath     = item.relpath || '';        
-        // if OGraf, we need to add a few more properties:
-        if (item_relpath.toLowerCase().endsWith(".ograf.json")) {
-          item_graphicPath = item.ografProps.graphicPath || '';
-          item_version     = item.ografProps.version || '';
-          item_id          = item.ografProps.id || '';
-        }
-
-        CSVdata  = '\r\n# SPX Rundown item CSV export. (More info: https://docs.spxgraphics.com/Guides/Tutorials/how+to+use+csv+files)\r\n\r\n' 
-        CSVdata += '# description #;' + item_description + '\r\n' 
-        CSVdata += '# playserver #;' + item_playserver + '\r\n'
-        CSVdata += '# playchannel #;' + item_playchannel + '\r\n'
-        CSVdata += '# playlayer #;' + item_playlayer + '\r\n'
-        CSVdata += '# webplayout #;' + item_webplayout + '\r\n'
-        CSVdata += '# out #;' + item_out + '\r\n'
-        CSVdata += '# uicolor #;' + item_uicolor + '\r\n'
-        CSVdata += '# dataformat #;' + item_dataformat + '\r\n'
-        CSVdata += '# relpath #;' + item_relpath + '\r\n'        
-        // if OGraf, add graphicPath, version and id
-        if (item_relpath.toLowerCase().endsWith(".ograf.json")) {
-          CSVdata += '# graphicPath #;' + item_graphicPath + '\r\n';
-          CSVdata += '# version #;' + item_version + '\r\n';
-          CSVdata += '# id #;' + item_id + '\r\n';
-        }
-        CSVdata += '# onair #;false\r\n'
-        CSVdata += '# project #;' + showFolder  + '\r\n'
-        CSVdata += '# rundown #;' + datafile  + '\r\n'
-        CSVdata += '\r\n'
-
-        // print field ID's
-        CSVdata += '# FieldUUIDs #;'
-        item.DataFields.forEach((field,findex) => {
-          if (field.field && field.field!='' ) {
-            CSVdata += field.field + ';'
-          }
-        });
-        CSVdata += '\r\n';
-
-        // print field types
-        CSVdata += '# FieldTypes #;'
-        item.DataFields.forEach((field,findex) => {
-          if (field.field && field.field!='' ) {
-            CSVdata += field.ftype + ';'
-          }
-        });
-        CSVdata += '\r\n'
-
-        // print field titles
-        CSVdata += '# FieldTitls #;'
-        item.DataFields.forEach((field,findex) => {
-          if (field.field && field.field!='' ) {
-            CSVdata += field.title + ';'
-          }
-        });
-        CSVdata += '\r\n'
-
-        // print field fcalls if button
-        CSVdata += '# Fieldfcalls #;'
-        item.DataFields.forEach((field,findex) => {
-          if (field.field && field.field!='' && field.fcall) {
-            CSVdata += field.fcall + ";";
-          }
-
-        });
-        CSVdata += '\r\n'
-
-        // print field values
-        CSVdata += '\r\n'
-        let itemData = '# ID:auto;'
-        item.DataFields.forEach((field,findex) => {
-          // One value per field, like the header rows above: an empty value
-          // must keep its place, or later values shift into other fields.
-          if (field.field && field.field!='') {
-            let dataToSave = String(field.value || '').replace(/\n/g,'<BR>'); // replace all newlines with <BR>
-            itemData += dataToSave + ";";
-          }
-        });
-        CSVdata += itemData + '\r\n'
+      item_description = item.description || '';
+      item_playserver  = item.playserver  || '';
+      item_playchannel = item.playchannel || '1';
+      item_playlayer   = item.playlayer || '10';
+      item_webplayout  = item.webplayout  || '10';
+      item_out         = item.out || 'manual';
+      item_uicolor     = item.uicolor || '0';
+      item_dataformat  = item.dataformat || 'json';
+      item_relpath     = item.relpath || '';        
+      // if OGraf, we need to add a few more properties:
+      if (item_relpath.toLowerCase().endsWith(".ograf.json")) {
+        item_graphicPath = item.ografProps.graphicPath || '';
+        item_version     = item.ografProps.version || '';
+        item_id          = item.ografProps.id || '';
       }
-    });
 
-    let timestamp  = spx.prettifyDate(new Date(), 'YYYY-MM-DD-HHMMSS');
-    // Every "\" (relpath saved on Windows), so no folder part is left.
-    let filenameref = item_relpath.split('.')[0].replace(/\\/g, '/').split('/').slice(-1)[0];
+      CSVdata  = '\r\n# SPX Rundown item CSV export. (More info: https://docs.spxgraphics.com/Guides/Tutorials/how+to+use+csv+files)\r\n\r\n' 
+      CSVdata += '# description #;' + item_description + '\r\n' 
+      CSVdata += '# playserver #;' + item_playserver + '\r\n'
+      CSVdata += '# playchannel #;' + item_playchannel + '\r\n'
+      CSVdata += '# playlayer #;' + item_playlayer + '\r\n'
+      CSVdata += '# webplayout #;' + item_webplayout + '\r\n'
+      CSVdata += '# out #;' + item_out + '\r\n'
+      CSVdata += '# uicolor #;' + item_uicolor + '\r\n'
+      CSVdata += '# dataformat #;' + item_dataformat + '\r\n'
+      CSVdata += '# relpath #;' + item_relpath + '\r\n'        
+      // if OGraf, add graphicPath, version and id
+      if (item_relpath.toLowerCase().endsWith(".ograf.json")) {
+        CSVdata += '# graphicPath #;' + item_graphicPath + '\r\n';
+        CSVdata += '# version #;' + item_version + '\r\n';
+        CSVdata += '# id #;' + item_id + '\r\n';
+      }
+      CSVdata += '# onair #;false\r\n'
+      CSVdata += '# project #;' + showFolder  + '\r\n'
+      CSVdata += '# rundown #;' + datafile  + '\r\n'
+      CSVdata += '\r\n'
 
-    // generate CSV folder if not there
-    let CSVfolder = path.join(spx.getStartUpFolder(), 'ASSETS', 'csv')
-    fs.existsSync(CSVfolder) || fs.mkdirSync(CSVfolder)
-    let CSVfileRef = path.join(CSVfolder, filenameref + '_' + timestamp + '.csv');
-    await spx.writeTextFile(CSVfileRef,CSVdata);
-    // console.log(' Created CSV file ' + CSVfileRef);
-    logger.verbose('Created ' + CSVfileRef + ' from itemID ' + req.body.itemID + ' on ' + dataJSONfile + '. ');
-    res.status(200).send('Generated file ' + CSVfileRef);
-  } catch (error) {
-    logger.error('API error in exportCSVfile(): ' + error);
-    res.status(500).send('CSV export failed: ' + error);
-  }; //file written
+      // print field ID's
+      CSVdata += '# FieldUUIDs #;'
+      item.DataFields.forEach((field,findex) => {
+        if (field.field && field.field!='' ) {
+          CSVdata += field.field + ';'
+        }
+      });
+      CSVdata += '\r\n';
+
+      // print field types
+      CSVdata += '# FieldTypes #;'
+      item.DataFields.forEach((field,findex) => {
+        if (field.field && field.field!='' ) {
+          CSVdata += field.ftype + ';'
+        }
+      });
+      CSVdata += '\r\n'
+
+      // print field titles
+      CSVdata += '# FieldTitls #;'
+      item.DataFields.forEach((field,findex) => {
+        if (field.field && field.field!='' ) {
+          CSVdata += field.title + ';'
+        }
+      });
+      CSVdata += '\r\n'
+
+      // print field fcalls if button
+      CSVdata += '# Fieldfcalls #;'
+      item.DataFields.forEach((field,findex) => {
+        if (field.field && field.field!='' && field.fcall) {
+          CSVdata += field.fcall + ";";
+        }
+
+      });
+      CSVdata += '\r\n'
+
+      // print field values
+      CSVdata += '\r\n'
+      let itemData = '# ID:auto;'
+      item.DataFields.forEach((field,findex) => {
+        // One value per field, like the header rows above: an empty value
+        // must keep its place, or later values shift into other fields.
+        if (field.field && field.field!='') {
+          let dataToSave = String(field.value || '').replace(/\n/g,'<BR>'); // replace all newlines with <BR>
+          itemData += dataToSave + ";";
+        }
+      });
+      CSVdata += itemData + '\r\n'
+    }
+  });
+
+  let timestamp  = spx.prettifyDate(new Date(), 'YYYY-MM-DD-HHMMSS');
+  // Every "\" (relpath saved on Windows), so no folder part is left.
+  let filenameref = item_relpath.split('.')[0].replace(/\\/g, '/').split('/').slice(-1)[0];
+
+  // generate CSV folder if not there
+  let CSVfolder = path.join(spx.getStartUpFolder(), 'ASSETS', 'csv')
+  fs.existsSync(CSVfolder) || fs.mkdirSync(CSVfolder)
+  let CSVfileRef = path.join(CSVfolder, filenameref + '_' + timestamp + '.csv');
+  await spx.writeTextFile(CSVfileRef,CSVdata);
+  // console.log(' Created CSV file ' + CSVfileRef);
+  logger.verbose('Created ' + CSVfileRef + ' from itemID ' + req.body.itemID + ' on ' + dataJSONfile + '. ');
+  res.status(200).send('Generated file ' + CSVfileRef);
 }); // POST exportCSVfile end
 
 
