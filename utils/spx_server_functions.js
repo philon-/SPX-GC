@@ -10,6 +10,7 @@ const PlayoutCCG = require('./playout_casparCG.js');
 const glob = require("glob");
 const ip = require('./spx_ip.js')
 const { escapeHtml } = require('./spx_html.js');
+const spxPaths = require('./spx_paths.js');
 // ----------------------------------------- good until here
 // const { config } = require('process');
 
@@ -485,20 +486,16 @@ module.exports = {
   }, // getEasterEggImage
 
   getStartUpFolder: function () {
-    // a workaround to resolve the path to the current startup folder
-    // on this runtime session (node vs binary pkg)
-    if ( process.pkg ) {
-        return path.resolve(process.execPath + '/..');
-    } else {
-        return process.cwd();
-    }
+    // The folder SPX was started from (node vs binary pkg), see spx_paths.js.
+    return spxPaths.startUpFolder();
   }, // getStartUpFolder
 
   getDatarootFolder: function () {
-    // Added in 1.3.1
-    let datapath = config.general.dataroot || this.getStartUpFolder() + '/' + 'DATAROOT';
+    // Added in 1.3.1. The dataroot when it exists, else null (see also
+    // spx_paths.js datarootFolder, which does not check).
+    let datapath = spxPaths.datarootFolder();
     if (fs.existsSync(datapath)) {
-      return path.normalize(datapath);
+      return datapath;
     } else {
       logger.error('Data root folder "' + datapath + '" not found! Verify config!');
       return null;
@@ -929,7 +926,7 @@ function datarootSize () {
     // counts projects and playlists
     return new Promise(resolve => {
       try {
-        let folderpath =  path.normalize(config.general.dataroot);
+        let folderpath = spxPaths.datarootFolder();
         let projects = 0;
         let rundowns = 0;
         let filesArr = glob.sync(folderpath + "/**/*.json")

@@ -10,7 +10,7 @@ logger.debug('Caspar-route loading...');
 const spx = require('../utils/spx_server_functions.js');
 
 const net = require('net');
-const { openFolderInOS } = require('../utils/spx_paths.js');
+const { openFolderInOS, datarootFolder } = require('../utils/spx_paths.js');
 
 
 // ROUTES CCG -----------------------------------------------------------------------------------
@@ -70,7 +70,7 @@ router.get('/system/:data', (req, res) => {
         break;
       }
       openFolderInOS(data.command == 'DATAFOLDER'
-        ? path.normalize(config.general.dataroot)
+        ? datarootFolder()
         : path.join(spx.getStartUpFolder(), 'ASSETS', 'templates'));
       break;
 

@@ -6,14 +6,13 @@ const router = require('../utils/spx_routes.js').createRouter();
 const path = require('path');
 const fs = require('fs');
 const moment = require('moment');
-const directoryPath = path.normalize(config.general.dataroot);
 const logger = require('../utils/logger');
 logger.debug('API-route loading...');
 const spx = require('../utils/spx_server_functions.js');
 const xlsx = require('node-xlsx').default;
 const access = require('../utils/spx_access.js');
 const rundownStore = require('../utils/rundown_store.js');
-const { resolveInside, isPlainName, openFolderInOS } = require('../utils/spx_paths.js');
+const { resolveInside, openFolderInOS, datarootFolder, rundownFile } = require('../utils/spx_paths.js');
 const ui = access.requireUiAccess; // UI-internal endpoints, see utils/spx_access.js
 
 // ROUTES -------------------------------------------------------------------------------------------
@@ -156,7 +155,7 @@ router.post('/savefile/:filebasename', ui, async (req, res) => {
   if (!req.params.filebasename) {
     throw new Error("Filename missing, cannot save file.");
   }
-  datafile = resolveInside(directoryPath, req.params.filebasename + '.json');
+  datafile = resolveInside(datarootFolder(), req.params.filebasename + '.json');
   if (!datafile) {
     return res.status(403).send('Files can only be saved inside the dataroot folder.');
   }
@@ -178,12 +177,9 @@ router.post('/saverundownfile/:projectName/:rundownName', ui, async (req, res) =
   // Used by extensions that will modify rundowns and save them back to the server.
   // This will also send a message to the UI to request a reload.
   logger.verbose('Saving rundown file ' + req.params.rundownName + ' in project ' + req.params.projectName + '...');
-  if (!isPlainName(req.params.projectName) || !isPlainName(req.params.rundownName)) {
-    return res.status(400).send('Project and rundown must be plain names.');
-  }
-  let datafile = resolveInside(directoryPath, req.params.projectName, 'data', req.params.rundownName + '.json');
+  let datafile = rundownFile(req.params.projectName, req.params.rundownName);
   if (!datafile) {
-    return res.status(403).send('Rundowns can only be saved inside the dataroot folder.');
+    return res.status(400).send('Project and rundown must be plain names.');
   }
   logger.debug('Saving rundown file ' + datafile + '...');
   // Through the rundown store, so a later play does not write the old
@@ -208,10 +204,10 @@ router.post('/exportCSVfile', ui, async (req, res) => {
   // console.log('Exporting CSV...');
   let showFolder  = req.body.foldername || "";
   let datafile    = req.body.datafile || "";
-  if (!isPlainName(showFolder) || !isPlainName(datafile)) {
+  let dataJSONfile = rundownFile(showFolder, datafile);
+  if (!dataJSONfile) {
     return res.status(400).send('foldername and datafile must be plain names.');
   }
-  let dataJSONfile= path.join(spx.getDatarootFolder(), showFolder, 'data', datafile + '.json'); // Changed in 1.3.1
   let rundownData = await spx.GetJsonData(dataJSONfile);
   let CSVdata = ''
 
@@ -342,7 +338,7 @@ router.post('/exportCSVfile', ui, async (req, res) => {
 async function GetDataFiles() {
   // Get files
   // const directoryPath = path.normalize("X:/01_Projects/Yle/CG/DEV/DATA_FOLDER/");
-  const directoryPath = path.normalize(config.general.dataroot);
+  const directoryPath = datarootFolder();
   let jsonData = {};
   var key = 'files';
   jsonData.folder = directoryPath;

@@ -15,7 +15,7 @@ const playoutService = require('../utils/playout_service.js');
 const spxAuth = require('../utils/spx_auth.js');
 const jsdom = require("jsdom");
 const { JSDOM } = jsdom;
-const { resolveInside, isPlainName } = require('../utils/spx_paths.js');
+const { resolveInside, isPlainName, datarootFolder, projectFolder, profileFile, rundownFolder, rundownFile } = require('../utils/spx_paths.js');
 const access = require('../utils/spx_access.js');
 
 // Project and rundown names in URLs become file system paths: they must be
@@ -267,7 +267,7 @@ router.post('/config', spxAuth.CheckLogin, async (req, res) => {
 
 router.get('/shows', spxAuth.CheckLogin, async (req, res) => {
 	// show list of shows (folders)
-	const folderListAsJSON = await spx.GetSubfolders(config.general.dataroot);
+	const folderListAsJSON = await spx.GetSubfolders(datarootFolder());
 	let recents = config.general.recents || [] // added in 1.1.0
 	let disableConfigUI = config.general.disableConfigUI || false // added in 1.1.1
 	res.render('view-shows', {
@@ -283,14 +283,10 @@ router.get('/shows', spxAuth.CheckLogin, async (req, res) => {
 
 router.get('/show/:foldername', spxAuth.CheckLogin, async (req, res) => {
 	// Show episodes (files in folder 'data')
-	const fileListAsJSON = await spx.GetDataFiles(config.general.dataroot + "/" + req.params.foldername + "/data/");
+	const fileListAsJSON = await spx.GetDataFiles(rundownFolder(req.params.foldername));
 	let recents = config.general.recents || [] // added in 1.1.0
 	let disableConfigUI = config.general.disableConfigUI || false // added in 1.1.1
-	let datafile = path.join(
-		config.general.dataroot,
-		req.params.foldername,
-		'profile.json',
-	);
+	let datafile = profileFile(req.params.foldername);
 
 	const fileDataAsJSON = await GetJsonData(datafile);
 	res.render('view-episodes', {
@@ -311,11 +307,7 @@ router.get(
 	spxAuth.CheckLogin,
 	async (req, res) => {
 		//  Show Configuration
-		let datafile = path.join(
-			config.general.dataroot,
-			req.params.foldername,
-			'profile.json',
-		);
+		let datafile = profileFile(req.params.foldername);
 		const fileDataAsJSON = await GetJsonData(datafile);
 		let disableConfigUI = config.general.disableConfigUI || false; // added in 1.1.1
 
@@ -359,7 +351,8 @@ router.post('/show/:foldername/config/removeTemplate', spxAuth.CheckLogin, async
 	logger.verbose('Removing template from profile ' + req.body.showFolder);
 	let showFolder = req.body.showFolder || "";
 	let TemplateIdx = req.body.TemplIndex || 0;
-	let ProfileFile = path.join(config.general.dataroot, showFolder, 'profile.json');
+	let ProfileFile = profileFile(showFolder);
+	if (!ProfileFile) return res.status(404).send('Project not found.');
 	let profileData = await GetJsonData(ProfileFile);
 	if (!profileData || !profileData.templates || !profileData.templates[TemplateIdx]) {
 		return res.status(400).send('No template at index ' + TemplateIdx + '.');
@@ -386,7 +379,8 @@ router.post('/show/:foldername/config/removeExtra', spxAuth.CheckLogin, async (r
 	logger.verbose('Removing extra from profile ' + req.body.showFolder);
 	let showFolder = req.body.showFolder || "";
 	let ExtraIndex = req.body.ExtraIndex || 0;
-	let ProfileFile = path.join(config.general.dataroot, showFolder, 'profile.json');
+	let ProfileFile = profileFile(showFolder);
+	if (!ProfileFile) return res.status(404).send('Project not found.');
 	let profileData = await GetJsonData(ProfileFile);
 	if (!profileData || !profileData.showExtras || !profileData.showExtras.CustomControls) {
 		return res.status(404).send('Project or extra not found.');
@@ -404,7 +398,8 @@ router.post('/show/:foldername/config/saveExtra', spxAuth.CheckLogin, async (req
 	logger.verbose('Overwriting an extra settings in profile ' + req.body.showFolder + ' with updated values.');
 	let showFolder = req.body.showFolder || "";
 	let ExtraIndex = req.body.ExtraIndex || 0;
-	let ProfileFile = path.join(config.general.dataroot, showFolder, 'profile.json');
+	let ProfileFile = profileFile(showFolder);
+	if (!ProfileFile) return res.status(404).send('Project not found.');
 	let profileData = await GetJsonData(ProfileFile);
 	if (!profileData || !profileData.showExtras || !profileData.showExtras.CustomControls || !req.body.extraData) {
 		return res.status(404).send('Project or extra not found.');
@@ -449,11 +444,8 @@ router.post(
 		);
 		let showFolder = req.body.showFolder || '';
 		let TemplateIdx = req.body.TemplIndex || 0;
-		let ProfileFile = path.join(
-			config.general.dataroot,
-			showFolder,
-			'profile.json',
-		);
+		let ProfileFile = profileFile(showFolder);
+		if (!ProfileFile) return res.status(404).send('Project not found.');
 		let profileData = await GetJsonData(ProfileFile);
 		if (!profileData || !Array.isArray(profileData.templates)) {
 			return res.status(404).send('Project not found.');
@@ -503,7 +495,8 @@ router.post('/show/:foldername/config/saveGeneralSettings', spxAuth.CheckLogin, 
 	// console.log("Background value: " + req.body.background)
 	logger.verbose('Overwriting a profile ' + req.body.showFolder + ' with updated values.');
 	let showFolder = req.body.showFolder || "";
-	let ProfileFile = path.join(config.general.dataroot, showFolder, 'profile.json');
+	let ProfileFile = profileFile(showFolder);
+	if (!ProfileFile) return res.status(404).send('Project not found.');
 	let profileData = await GetJsonData(ProfileFile) || {};
 	profileData.general = {};
 	profileData.general.background = req.body.background;
@@ -536,7 +529,8 @@ router.post('/show/:foldername/config', spxAuth.CheckLogin, async (req, res) => 
 		let ftype = req.body.ftype || "";
 		let customscript = req.body.customscript || "";
 		let TemplatePath = path.join(curFolder, template).trim();
-		let ProfileFile = path.join(config.general.dataroot, showFolder, 'profile.json');
+		let ProfileFile = profileFile(showFolder);
+		if (!ProfileFile) return res.status(404).send('Project not found.');
 		let profileData = await GetJsonData(ProfileFile) || {}; // or empty
 		let replaceIndex = req.body.replaceIndex || ""; // v.1.0.11 replace existing, a reimport
 
@@ -655,11 +649,11 @@ router.post('/shows/', spxAuth.CheckLogin, async (req, res) => {
 	if (projectFormat !== 'SPX' && projectFormat !== 'OGRAF') {
 		return res.status(400).send('Unknown project format: ' + req.body.format);
 	}
-	let targetFolder = path.join(config.general.dataroot, req.body.foldername);
-	let targetDataFo = path.join(config.general.dataroot, req.body.foldername, "data");
+	let targetFolder = projectFolder(req.body.foldername);
+	let targetDataFo = rundownFolder(req.body.foldername);
 	let folderListAsJSON = ""
 	if (fs.existsSync(targetFolder)) {
-		folderListAsJSON = await spx.GetSubfolders(config.general.dataroot);
+		folderListAsJSON = await spx.GetSubfolders(datarootFolder());
 		res.render('view-shows', { layout: false, folders: folderListAsJSON, error: 'Folder exists, try again with another name.', user: req.session.user });
 	}
 	else {
@@ -682,14 +676,14 @@ router.post('/show/:foldername', spxAuth.CheckLogin, async (req, res) => {
 	if (!isPlainName(req.body.filebasename)) {
 		return res.status(400).send('Invalid rundown name.');
 	}
-	let datafile = path.join(config.general.dataroot + '/' + req.params.foldername + '/data/' + req.body.filebasename) + '.json';
+	let datafile = rundownFile(req.params.foldername, req.body.filebasename);
 	logger.verbose('Creating file', datafile);
 
 	// check if exist
 	if (fs.existsSync(datafile)) {
 		//file exists
 		logger.warn('Episode file exists [' + datafile + '], going back to episode list.');
-		const fileListAsJSON = await spx.GetDataFiles(config.general.dataroot + "/" + req.params.foldername + "/data/");
+		const fileListAsJSON = await spx.GetDataFiles(rundownFolder(req.params.foldername));
 		res.render('view-episodes', { layout: false, files: fileListAsJSON, folder: req.params.foldername, error: 'File exists, use another name.', user: req.session.user });
 	}
 	else {
@@ -703,8 +697,7 @@ router.post('/show/:foldername', spxAuth.CheckLogin, async (req, res) => {
 
 
 router.delete('/show/:folder/:file', spxAuth.CheckLogin, async (req, res) => {
-	let datatemp = path.join(config.general.dataroot, req.params.folder, "data", req.params.file) + '.json';
-	let datafile = path.normalize(datatemp);
+	let datafile = rundownFile(req.params.folder, req.params.file);
 	// Answers once the file is gone (the client reloads the list in 500ms).
 	try {
 		// Under the file's lock, so a playout in progress cannot write it back.
@@ -724,7 +717,7 @@ router.delete('/show/:folder/:file', spxAuth.CheckLogin, async (req, res) => {
 
 router.delete('/shows/:foldername', spxAuth.CheckLogin, async (req, res) => {
 	// delete a showfolder (an Ajax call, therefor the redirect does not work, must do from client side.)
-	let datafolder = path.join(config.general.dataroot, req.params.foldername);
+	let datafolder = projectFolder(req.params.foldername);
 	const deleteFolderRecursive = function (datafolder) {
 		if (fs.existsSync(datafolder)) {
 			fs.readdirSync(datafolder).forEach((file, index) => {
@@ -749,7 +742,7 @@ router.delete('/shows/:foldername', spxAuth.CheckLogin, async (req, res) => {
 	deleteFolderRecursive(datafolder);
 	rundownStore.removeFolder(datafolder); // its rundowns can no longer be played from memory
 	logger.verbose('Deleted folder: ' + datafolder);
-	const folderListAsJSON = await spx.GetSubfolders(config.general.dataroot);
+	const folderListAsJSON = await spx.GetSubfolders(datarootFolder());
 	res.render('view-shows', { layout: false, folders: folderListAsJSON, errorMsg: '', user: req.session.user });
 
 }); // delete /shows/:foldername end
@@ -757,7 +750,7 @@ router.delete('/shows/:foldername', spxAuth.CheckLogin, async (req, res) => {
 
 router.get('/gc/:foldername/:filename/:mode?', spxAuth.CheckLogin, async (req, res) => {
 	// G R A P H I C   C O N T R O L L E R   M A I N   V I E W
-	let datafile = path.join(config.general.dataroot, req.params.foldername, 'data', req.params.filename) + '.json';
+	let datafile = rundownFile(req.params.foldername, req.params.filename);
 
 	let [easterImg, easterTxt] = spx.getEasterEggImage();
 
@@ -784,7 +777,7 @@ router.get('/gc/:foldername/:filename/:mode?', spxAuth.CheckLogin, async (req, r
 		rundownStore.setCurrent(datafile);
 	}
 
-	let showprofile = path.join(config.general.dataroot, req.params.foldername, 'profile.json');
+	let showprofile = profileFile(req.params.foldername);
 	const profileDataJSONobj = await GetJsonData(showprofile);
 	let profileData = JSON.stringify(profileDataJSONobj);
 	let projectBackground = '';
@@ -1111,7 +1104,7 @@ router.post('/gc/:foldername/:filename/', spxAuth.CheckLogin, async (req, res) =
 			// ADD ALL TEMPLATES TO RUNDOWN /// Added in 1.2.0
 			{
 				logger.verbose('Adding all show profile templates to rundown ' + data.listname);
-				showprofile = path.join(config.general.dataroot, data.foldername, 'profile.json');
+				showprofile = profileFile(data.foldername);
 				profileDataJSONobj = await GetJsonData(showprofile);
 				let ProfileTemplatesArray = profileDataJSONobj.templates || [];
 
@@ -1135,7 +1128,7 @@ router.post('/gc/:foldername/:filename/', spxAuth.CheckLogin, async (req, res) =
 			// ADD TEMPLATE ITEM TO RUNDOWN ///////
 			{
 				logger.verbose('Adding show profile template[' + data.templateindex + '] to rundown ' + data.listname);
-				showprofile = path.join(config.general.dataroot, data.foldername, 'profile.json');
+				showprofile = profileFile(data.foldername);
 				profileDataJSONobj = await GetJsonData(showprofile);
 				let TemplateModel = profileDataJSONobj.templates[data.templateindex];
 				const saved = await rundownStore.update(data.datafile, (rundown) => {
@@ -1297,7 +1290,7 @@ router.post('/gc/duplicateRundown', spxAuth.CheckLogin, async (req, res) => {
 	if (!isPlainName(foldname) || !isPlainName(filename)) {
 		return res.status(400).send('Project and rundown names are required.');
 	}
-	let filerefe = path.normalize(path.join(config.general.dataroot, foldname, 'data', filename));
+	let filerefe = path.join(rundownFolder(foldname), filename);
 	await spx.duplicateFile(filerefe, ' copy');
 	res.status(200).send('Item duplicated.'); // ok 200 AJAX RESPONSE
 }); // duplicateRundown ended
@@ -1312,7 +1305,10 @@ router.post('/gc/renameRundown', spxAuth.CheckLogin, async (req, res) => {
 	if (!isPlainName(newname)) {
 		return res.status(400).send('Invalid new name.');
 	}
-	let fileref = path.normalize(path.join(config.general.dataroot, foldnam, 'data', orgname));
+	if (!rundownFolder(foldnam) || !isPlainName(orgname)) {
+		return res.status(400).send('Project and rundown names are required.');
+	}
+	let fileref = path.join(rundownFolder(foldnam), orgname);
 	await rundownStore.withLock(fileref, async () => {
 		await spx.renameRundown(fileref, newname);
 		rundownStore.remove(fileref);

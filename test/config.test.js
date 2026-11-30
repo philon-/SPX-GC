@@ -181,3 +181,48 @@ describe('autoplayLocalRenderer in the controller page', () => {
     assert.equal(await autoplayLine('false;window.pwned=1//'), 'let AutoPlayEnabled = false;');
   });
 });
+
+// The dataroot can be changed on the config page while SPX runs. Every
+// route builds project and rundown paths from the current config (the
+// extension writes used one read at startup).
+describe('A dataroot changed on the config page', () => {
+  let spx;
+  let oldRoot;
+  let newRoot;
+  before(async () => {
+    spx = await startServer();
+    oldRoot = path.join(spx.dir, 'DATAROOT');
+    newRoot = path.join(spx.dir, 'DATAROOT2');
+    fs.cpSync(oldRoot, newRoot, { recursive: true });
+    const res = await submitConfigPage(spx, (form) => {
+      form.querySelector('[name="general[dataroot]"]').value = newRoot.replace(/\\/g, '/') + '/';
+    });
+    assert.equal(res.status, 200);
+    assert.equal(path.resolve(readConfig(spx).general.dataroot), newRoot);
+  });
+  after(async () => {
+    await spx?.stop();
+  });
+
+  const rundown = (root) => JSON.parse(fs.readFileSync(path.join(root, 'MyFirstProject', 'data', 'MyFirstRundown.json'), 'utf8'));
+
+  it('is where extensions save rundowns, right away', async () => {
+    const before = fs.readFileSync(path.join(oldRoot, 'MyFirstProject', 'data', 'MyFirstRundown.json'), 'utf8');
+    const data = { ...rundown(newRoot), comment: 'saved by saverundownfile' };
+    const res = await post(`${spx.baseUrl}/api/saverundownfile/MyFirstProject/MyFirstRundown`, data);
+    assert.equal(res.status, 200);
+    assert.equal(rundown(newRoot).comment, 'saved by saverundownfile');
+    assert.equal(fs.readFileSync(path.join(oldRoot, 'MyFirstProject', 'data', 'MyFirstRundown.json'), 'utf8'), before, 'old dataroot untouched');
+
+    const res2 = await post(`${spx.baseUrl}/api/savefile/${encodeURIComponent('MyFirstProject/data/MyFirstRundown')}`, { ...data, comment: 'saved by savefile' });
+    assert.equal(res2.status, 200);
+    assert.equal(rundown(newRoot).comment, 'saved by savefile');
+    assert.equal(fs.readFileSync(path.join(oldRoot, 'MyFirstProject', 'data', 'MyFirstRundown.json'), 'utf8'), before, 'old dataroot untouched');
+  });
+
+  it('is where the project list comes from', async () => {
+    fs.mkdirSync(path.join(newRoot, 'OnlyInNewRoot', 'data'), { recursive: true });
+    const html = await (await fetch(`${spx.baseUrl}/shows`)).text();
+    assert.match(html, /OnlyInNewRoot/);
+  });
+});

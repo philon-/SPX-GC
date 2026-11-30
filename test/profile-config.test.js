@@ -221,4 +221,15 @@ describe('Project settings', () => {
     assert.equal(fs.existsSync(path.join(spx.dir, 'DATAROOT', 'NoSuchProject')), false);
     assert.deepEqual(sent.messages().filter((m) => m.spxcmd === 'setRendererBackgroundImage'), [], 'renderers keep their background');
   });
+
+  // The project comes from the form's showFolder. Empty, it used to name
+  // the dataroot itself, and a profile.json was written there.
+  it('edits without a project name answer 404 and write nothing into the dataroot', async () => {
+    const fields = { showFolder: '', TemplIndex: '0', ExtraIndex: '0', background: 'x.png', command: 'addtemplate', curFolder: '', template: 'x.html' };
+    for (const route of ['/removeTemplate', '/removeExtra', '/saveExtra', '/saveTemplate', '/saveGeneralSettings', '']) {
+      const res = await postForm(`${spx.baseUrl}/show/${PROJECT}/config${route}`, fields);
+      assert.equal(res.status, 404, `${route || 'config'}: ${res.status}`);
+    }
+    assert.equal(fs.existsSync(path.join(spx.dir, 'DATAROOT', 'profile.json')), false);
+  });
 });

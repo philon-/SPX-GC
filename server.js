@@ -69,6 +69,7 @@ if (!configfileref) {
   }
 
 const spx = require('./utils/spx_server_functions.js');
+const spxPaths = require('./utils/spx_paths.js');
 const logger = require('./utils/logger.js');
 const access = require('./utils/spx_access.js');
 const { escapeHtml: esc, jsString } = require('./utils/spx_html.js');
@@ -313,8 +314,8 @@ app.engine('handlebars', exphbs.engine({
       let html="";
       // get show profile
       // iterate all templates
-      let profileFile = path.join(config.general.dataroot, currentShow, 'profile.json');
-      let showProfileData = spx.GetJsonData(profileFile) || {};
+      let profileFile = spxPaths.profileFile(currentShow);
+      let showProfileData = (profileFile && spx.GetJsonData(profileFile)) || {};
       if(!showProfileData.templates) {
         // if no templates assigned to this project
         html += '<span style="display: inline-block; width: 100%; margin: 10px;padding: 0.6em 1.7em; background: #0000001c; color:#ffffff; font-size:0.7em; border-radius:2em; text-align:center;">' + spx.lang('warning.notemplates') + '</span><br><br>';
@@ -804,7 +805,7 @@ var server = app.listen(port, (err) => {
   `  Cfg / locale .............. ${config.general.langfile}\n`  +
   `  Cfg / host-id (name) ...... ${global.pmac} (${config.general.hostname})\n`  +
   `  Cfg / loglevel ............ ${config.general.loglevel} (options: error | warn | info | verbose | debug )\n` + 
-  `  Cfg / dataroot ............ ${path.resolve(config.general.dataroot)}\n`  +  
+  `  Cfg / dataroot ............ ${spxPaths.datarootFolder()}\n`  +  
   `  Cfg / logfolder ........... ${logDirectory}\n`; 
   /* `  Cfg / lauchchrome ...... ${config.general.launchchrome}\n` */
 
@@ -855,7 +856,7 @@ var server = app.listen(port, (err) => {
 
   if ( config.general.launchBrowser || global.generatingDefaultConfig ) {
     // Errors (e.g. no browser on a headless machine) are logged, not thrown.
-    require('./utils/spx_paths.js').openInOS(`http://${ipad}:${port}/`)
+    spxPaths.openInOS(`http://${ipad}:${port}/`)
   }
 
 });

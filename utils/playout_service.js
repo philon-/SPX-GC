@@ -15,6 +15,7 @@ const PlayoutCCG = require('./playout_casparCG.js');
 const PlayoutWEB = require('./playout_webplayer.js');
 const autoOut = require('./spx_autoout.js');
 const rundownStore = require('./rundown_store.js');
+const { rundownFile } = require('./spx_paths.js');
 
 async function playout(body) {
 	// body: the /gc/playout request body (command, datafile, epoch, ...).
@@ -40,7 +41,8 @@ async function playout(body) {
 		if (body?.updateRundownItem?.persist) {
 			let project = body?.updateRundownItem?.project || '';
 			let rundown = body?.updateRundownItem?.rundown || '';
-			RundownFile = path.resolve(spx.getDatarootFolder(), project, 'data', rundown + '.json');
+			RundownFile = rundownFile(project, rundown);
+			if (!RundownFile) return { status: 400, body: 'Invalid project or rundown in updateRundownItem.' };
 		}
 		let usesRundown = body?.prepopulated != "true" || !!body?.updateRundownItem?.persist;
 

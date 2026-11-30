@@ -14,7 +14,6 @@ const router = require('../utils/spx_routes.js').createRouter();
 const path = require('path');
 const fs = require('fs');
 const moment = require('moment');
-const directoryPath = path.normalize(config.general.dataroot);
 const logger = require('../utils/logger');
 logger.debug('API-v1 route loading...');
 const spx = require('../utils/spx_server_functions.js');
@@ -23,7 +22,7 @@ const axios = require('axios')
 const PlayoutCCG = require('../utils/playout_casparCG.js');
 const { query } = require("../utils/logger");
 const access = require('../utils/spx_access.js');
-const { resolveInside, isPlainName } = require('../utils/spx_paths.js');
+const { isPlainName, rundownFile, rundownPath } = require('../utils/spx_paths.js');
 const api = access.requireApiAccess; // public API access, see utils/spx_access.js
 let apiCache = [] // used to cache [undocumented] API calls
 let ack = 'Sent request to SPX server. Acknowledgement is not to be expected.'
@@ -465,8 +464,7 @@ router.get('/rundown/load/', api, async (req, res) => {
 		return res.status(400).json({ status: 400, message: 'Parameter file must be Project/Rundown.' });
 	}
 	let [project, rundown] = parts;
-	let fullPath = path.resolve(spx.getDatarootFolder(), project, 'data', rundown + '.json');
-	if (!fs.existsSync(fullPath)) {
+	if (!fs.existsSync(rundownFile(project, rundown))) {
 		let errMsg = 'Rundown [' + file + '] not found, cannot load it.';
 		logger.error(errMsg);
 		return res.status(404).json({ status: 404, message: errMsg });
@@ -492,8 +490,8 @@ router.get('/rundown/stopAllLayers', api, async (req, res) => {
 // Rundown file given by the controller UI as a full path: must be a .json
 // file inside the dataroot. Throws otherwise.
 function rundownFileFromQuery(file) {
-	const datafile = resolveInside(spx.getDatarootFolder(), path.resolve(String(file)));
-	if (!datafile || path.extname(datafile).toLowerCase() !== '.json') {
+	const datafile = rundownPath(file);
+	if (!datafile) {
 		throw 'Rundown file must be a .json file inside the dataroot folder: ' + file;
 	}
 	return datafile;
@@ -871,10 +869,8 @@ router.post('/directplayout', api, async (req, res) => {
 		}
 		const project = String(link.project).trim();
 		const rundown = String(link.rundown).trim();
-		const dataroot = path.resolve(spx.getDatarootFolder());
-		const datafile = path.resolve(dataroot, project, 'data', rundown + '.json');
-		const relative = path.relative(dataroot, datafile);
-		if (/[\\/]/.test(project) || /[\\/]/.test(rundown) || relative.split(path.sep)[0] === '..') {
+		const datafile = rundownFile(project, rundown);
+		if (!datafile) {
 			return fail(400, 'Property updateRundownItem has an invalid project or rundown name.');
 		}
 		if (!fs.existsSync(datafile)) {
@@ -1066,10 +1062,8 @@ router.get('/controlRundownItemByID', api, async (req, res) => {
 		return fail(400, 'Parameter command must be play, continue or stop.');
 	}
 
-	const dataroot = path.resolve(spx.getDatarootFolder());
-	const datafile = path.resolve(dataroot, project, 'data', rundown + '.json');
-	const relative = path.relative(dataroot, datafile);
-	if (relative.split(path.sep)[0] === '..' || path.isAbsolute(relative)) {
+	const datafile = rundownFile(project, rundown);
+	if (!datafile) {
 		return fail(400, 'Rundown [' + file + '] is outside the dataroot folder.');
 	}
 	if (!fs.existsSync(datafile)) {

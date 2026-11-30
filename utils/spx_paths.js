@@ -54,6 +54,51 @@ function isPlainName(name) {
   return s !== '' && s !== '.' && s !== '..' && !/[\\/]/.test(s) && !s.includes('\0');
 }
 
+// --- Projects and rundowns in the dataroot ------------------------------------
+//
+// A project is a folder in the dataroot: <dataroot>/<project>/profile.json
+// holds its settings and <dataroot>/<project>/data/<rundown>.json its
+// rundowns. These return null when a name is not a plain name, so a
+// request cannot point them outside the dataroot.
+
+// The folder SPX was started from: the executable's folder when packaged.
+function startUpFolder() {
+  return process.pkg ? path.dirname(process.execPath) : process.cwd();
+}
+
+// The dataroot of the current config (it can change while SPX runs).
+function datarootFolder() {
+  const general = (global.config && global.config.general) || {};
+  return path.resolve(general.dataroot || path.join(startUpFolder(), 'DATAROOT'));
+}
+
+function projectFolder(project) {
+  return isPlainName(project) ? resolveInside(datarootFolder(), String(project)) : null;
+}
+
+function profileFile(project) {
+  const folder = projectFolder(project);
+  return folder && path.join(folder, 'profile.json');
+}
+
+function rundownFolder(project) {
+  const folder = projectFolder(project);
+  return folder && path.join(folder, 'data');
+}
+
+function rundownFile(project, rundown) {
+  const folder = rundownFolder(project);
+  return folder && isPlainName(rundown) ? path.join(folder, String(rundown) + '.json') : null;
+}
+
+// A rundown given as a full path (as the controller page sends it): the
+// path when it is a .json file inside the dataroot, else null.
+function rundownPath(file) {
+  if (!file) return null;
+  const resolved = resolveInside(datarootFolder(), path.resolve(String(file)));
+  return resolved && path.extname(resolved).toLowerCase() === '.json' ? resolved : null;
+}
+
 // Opens a folder (or URL) with the OS default handler. execFile runs no
 // shell, so the path cannot inject commands; errors are logged.
 function openFolderInOS(folder) {
@@ -69,4 +114,16 @@ function openFolderInOS(folder) {
   });
 }
 
-module.exports = { resolveInside, isPlainName, openFolderInOS, openInOS: openFolderInOS };
+module.exports = {
+  resolveInside,
+  isPlainName,
+  startUpFolder,
+  datarootFolder,
+  projectFolder,
+  profileFile,
+  rundownFolder,
+  rundownFile,
+  rundownPath,
+  openFolderInOS,
+  openInOS: openFolderInOS,
+};

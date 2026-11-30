@@ -1,11 +1,11 @@
-// Unit tests of utils/spx_paths.js resolveInside (no server).
+// Unit tests of utils/spx_paths.js (no server).
 
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { resolveInside, isPlainName } = require('../utils/spx_paths.js');
+const { resolveInside, isPlainName, datarootFolder, projectFolder, profileFile, rundownFolder, rundownFile, rundownPath } = require('../utils/spx_paths.js');
 
 describe('resolveInside', () => {
   let dir;
@@ -63,6 +63,58 @@ describe('isPlainName', () => {
     assert.equal(isPlainName('MyFirstRundown.json'), true);
     for (const bad of ['', '.', '..', 'a/b', 'a\\b', '../x', 'a\0b', undefined]) {
       assert.equal(isPlainName(bad), false, JSON.stringify(bad));
+    }
+  });
+});
+
+describe('project and rundown paths', () => {
+  let dir;
+  let savedConfig;
+  before(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'spx-dataroot-'));
+    savedConfig = global.config;
+    global.config = { general: { dataroot: path.join(dir, 'DATAROOT') } };
+  });
+  after(() => {
+    global.config = savedConfig;
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('builds the files of a project inside the configured dataroot', () => {
+    const root = path.join(dir, 'DATAROOT');
+    assert.equal(datarootFolder(), root);
+    assert.equal(projectFolder('Show'), path.join(root, 'Show'));
+    assert.equal(profileFile('Show'), path.join(root, 'Show', 'profile.json'));
+    assert.equal(rundownFolder('Show'), path.join(root, 'Show', 'data'));
+    assert.equal(rundownFile('Show', 'Evening'), path.join(root, 'Show', 'data', 'Evening.json'));
+  });
+
+  it('follows a dataroot changed while running', () => {
+    const before = global.config;
+    global.config = { general: { dataroot: path.join(dir, 'OTHER') } };
+    try {
+      assert.equal(rundownFile('Show', 'Evening'), path.join(dir, 'OTHER', 'Show', 'data', 'Evening.json'));
+    } finally {
+      global.config = before;
+    }
+  });
+
+  it('refuses names that are not plain names', () => {
+    for (const bad of ['', '.', '..', '../x', 'a/b', 'a\\b', undefined, null]) {
+      assert.equal(projectFolder(bad), null, 'project ' + JSON.stringify(bad));
+      assert.equal(profileFile(bad), null, 'profile ' + JSON.stringify(bad));
+      assert.equal(rundownFile(bad, 'Evening'), null, 'project of rundown ' + JSON.stringify(bad));
+      assert.equal(rundownFile('Show', bad), null, 'rundown ' + JSON.stringify(bad));
+    }
+  });
+
+  it('rundownPath accepts .json files inside the dataroot only', () => {
+    const root = path.join(dir, 'DATAROOT');
+    const file = path.join(root, 'Show', 'data', 'Evening.json');
+    assert.equal(rundownPath(file), file);
+    assert.equal(rundownPath(path.join(root, 'Show', 'data', 'EVENING.JSON')), path.join(root, 'Show', 'data', 'EVENING.JSON'));
+    for (const bad of ['', null, path.join(root, 'Show', 'profile.txt'), path.join(dir, 'elsewhere.json'), path.join(root, '..', 'x.json')]) {
+      assert.equal(rundownPath(bad), null, JSON.stringify(bad));
     }
   });
 });
