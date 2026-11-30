@@ -340,7 +340,7 @@ router.get('/panic', api, async (req, res) => {
 }); // end panic
 
 
-router.get('/feedproxy', api, async (req, res) => {
+router.get('/feedproxy', access.requireTemplateApiAccess, async (req, res) => {
 	if (!req.query.url) {
 		logger.error('URL missing from feedproxy parameters');
 		return res.status(500).json({ type: 'error', message: 'URL missing from parameters' })
@@ -369,7 +369,7 @@ router.get('/feedproxy', api, async (req, res) => {
 }); // end feedproxy
 
 
-router.post('/feedproxy', api, async (req, res) => {
+router.post('/feedproxy', access.requireTemplateApiAccess, async (req, res) => {
 	try {
 		if (!req.body.url) {
 			let errMsg = "url missing from feedproxy request. Make sure to have the correct JSON in your request.";

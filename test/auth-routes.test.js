@@ -52,7 +52,9 @@ const PUBLIC_APP = new Set([
   'POST /saveauthpolicy', // checks the first-run state itself
 ]); // GET /renderer is defined with an array of paths and not listed
 const PUBLIC_API = new Set(['GET /', 'GET /logger/', 'POST /logger/', 'POST /readExcelData']); // template endpoints
-const PUBLIC_API_V1 = new Set(['GET /', 'GET /version']);
+// feedproxy: open to pages SPX serves (renderers have no session or key),
+// see test/feedproxy.test.js.
+const PUBLIC_API_V1 = new Set(['GET /', 'GET /version', 'GET /feedproxy', 'POST /feedproxy']);
 const key = (r) => `${r.method} ${r.path}`;
 
 describe('Routes behind spxAuth.CheckLogin', () => {
@@ -212,7 +214,7 @@ describe('Routes behind requireUiAccess and requireApiAccess', () => {
     for (const p of ['/api/files', '/api/v1/changeItemID', '/CCG/system/:data', '/CCG/disable']) {
       assert.ok([...ui, ...ccg].some((r) => r.path === p), p);
     }
-    for (const p of ['/api/v1/item/play', '/api/v1/feedproxy', '/api/v1/panic', '/api/v1/rundown/load/']) {
+    for (const p of ['/api/v1/item/play', '/api/v1/panic', '/api/v1/rundown/load/']) {
       assert.ok(apiRoutes.some((r) => r.path === p), p);
     }
   });

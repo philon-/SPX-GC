@@ -7,12 +7,15 @@
 // browser (it could read intranet or localhost services). It follows the
 // normal cross-site rule: same-origin pages (templates served by SPX call it
 // with a relative URL), non-browser clients, allowedOrigins, or a valid key.
+// Same-origin pages and non-browser clients need no login or key (renderers
+// have neither).
 
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('node:http');
 const net = require('node:net');
 const { startServer } = require('./helpers/spx-server');
+const { scryptHash } = require('./helpers/auth');
 
 const EVIL = 'http://evil.example';
 const RSS = '<?xml version="1.0"?><rss version="2.0"><channel><title>auth feed</title></channel></rss>';
@@ -171,18 +174,38 @@ describe('feedproxy', () => {
   });
 });
 
-describe('feedproxy with an API key configured', () => {
-  it('needs the key (or a session)', async () => {
-    const feed = await startFeedServer();
-    const spx = await startServer({ general: { apikey: 'secret' } });
-    try {
-      assert.equal((await getProxy(spx, `${feed.url}/feed.json`)).status, 401);
-      assert.equal(feed.requests.length, 0);
-      const keyed = await getProxy(spx, `${feed.url}/feed.json`, '&apikey=secret');
-      assert.equal(keyed.status, 200);
-    } finally {
-      await spx.stop();
-      await feed.close();
-    }
+// Templates in OBS or CasparCG call feedproxy without a login session or
+// API key, so pages that SPX serves itself (same origin, or no Origin) may
+// use it without them. Other sites follow the API rules: an allowed origin
+// needs the key when one is set; any other origin is refused.
+describe('feedproxy with login and an API key configured', () => {
+  let feed;
+  let spx;
+  before(async () => {
+    feed = await startFeedServer();
+    spx = await startServer({
+      general: { username: 'admin', password: scryptHash('pw'), apikey: 'secret', allowedOrigins: ['http://panel.example'] },
+    });
+  });
+  after(async () => {
+    await spx?.stop();
+    await feed?.close();
+  });
+
+  it('works for templates in renderers, which have no session or key', async () => {
+    const before = feed.requests.length;
+    assert.equal((await getProxy(spx, `${feed.url}/feed.json`)).status, 200, 'OBS / CasparCG (no Origin)');
+    const post = await postProxy(spx, { url: `${feed.url}/feed.json`, headers: {} }, { Origin: spx.baseUrl });
+    assert.equal(post.status, 200, 'a page served by SPX');
+    assert.equal(feed.requests.length, before + 2);
+  });
+
+  it('an allowed other site needs the key; other sites are refused', async () => {
+    const before = feed.requests.length;
+    const panel = { Origin: 'http://panel.example' };
+    assert.equal((await getProxy(spx, `${feed.url}/feed.json`, '', panel)).status, 401);
+    assert.equal((await getProxy(spx, `${feed.url}/feed.json`, '', { Origin: EVIL })).status, 403);
+    assert.equal(feed.requests.length, before, 'nothing was fetched');
+    assert.equal((await getProxy(spx, `${feed.url}/feed.json`, '&apikey=secret', panel)).status, 200);
   });
 });

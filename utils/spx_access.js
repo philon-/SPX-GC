@@ -184,6 +184,16 @@ function requireApiAccess(req, res, next) {
   return res.status(401).json({ error: message });
 }
 
+// For endpoints that templates call from the renderers (feedproxy):
+// renderers in OBS or CasparCG have no login session or API key, so pages
+// that SPX serves itself (same origin, or no Origin) may call them without.
+// Other sites follow the API rules (refuseCrossSite has already refused
+// those that are not allowed).
+function requireTemplateApiAccess(req, res, next) {
+  if (!isCrossSite(req)) return next();
+  return requireApiAccess(req, res, next);
+}
+
 // --- Socket.IO -----------------------------------------------------------------
 
 // May this socket stay connected? The same rule as refuseCrossSite: a page
@@ -241,6 +251,7 @@ module.exports = {
   corsPolicy,
   requireUiAccess,
   requireApiAccess,
+  requireTemplateApiAccess,
   maySocketConnect,
   mayRelayFromSocket,
   isCrossSite,
