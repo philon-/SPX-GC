@@ -651,24 +651,37 @@ router.post('/show/:foldername/config', spxAuth.CheckLogin, async (req, res) => 
 
 router.post('/shows/', spxAuth.CheckLogin, async (req, res) => {
 	// add a new showfolder (with /data -subfolder) and open it for configuration
+	// Checked before anything is created.
+	if (!isPlainName(req.body.foldername)) {
+		return res.status(400).send('Invalid project name.');
+	}
+	let projectFormat = String(req.body.format || 'SPX').toUpperCase();
+	if (projectFormat !== 'SPX' && projectFormat !== 'OGRAF') {
+		return res.status(400).send('Unknown project format: ' + req.body.format);
+	}
 	let targetFolder = path.join(config.general.dataroot, req.body.foldername);
 	let targetDataFo = path.join(config.general.dataroot, req.body.foldername, "data");
 	let folderListAsJSON = ""
-	if (fs.existsSync(targetFolder)) {
-		folderListAsJSON = await spx.GetSubfolders(config.general.dataroot);
-		res.render('view-shows', { layout: false, folders: folderListAsJSON, error: 'Folder exists, try again with another name.', user: req.session.user });
-	}
-	else {
-		fs.mkdirSync(targetFolder);
-		fs.mkdirSync(targetDataFo);
+	try {
+		if (fs.existsSync(targetFolder)) {
+			folderListAsJSON = await spx.GetSubfolders(config.general.dataroot);
+			res.render('view-shows', { layout: false, folders: folderListAsJSON, error: 'Folder exists, try again with another name.', user: req.session.user });
+		}
+		else {
+			fs.mkdirSync(targetFolder);
+			fs.mkdirSync(targetDataFo);
 
-		// save a new empty profile.json
-		let profileFile = {};
-		profileFile.projectFormat = req.body.format.toUpperCase() || 'SPX';
-		let profileFilePath = path.join(targetFolder, 'profile.json');
-		await spx.writeFile(profileFilePath, profileFile);
+			// save a new empty profile.json
+			let profileFile = {};
+			profileFile.projectFormat = projectFormat;
+			let profileFilePath = path.join(targetFolder, 'profile.json');
+			await spx.writeFile(profileFilePath, profileFile);
 
-		res.redirect('/show/' + req.body.foldername + '/config');
+			res.redirect('/show/' + req.body.foldername + '/config');
+		}
+	} catch (error) {
+		logger.error('Error while creating project ' + targetFolder + ': ' + error);
+		res.status(500).send('Could not create the project: ' + error);
 	}
 }); // post /shows/ end
 
@@ -743,11 +756,12 @@ router.delete('/shows/:foldername', spxAuth.CheckLogin, async (req, res) => {
 
 	try {
 		deleteFolderRecursive(datafolder);
+		rundownStore.removeFolder(datafolder); // its rundowns can no longer be played from memory
 		logger.verbose('Deleted folder: ' + datafolder);
 	}
 	catch (error) {
 		logger.error('Error while deleting ' + datafolder + ': ' + error)
-		res.send(error);
+		return res.status(500).send('Could not delete the project: ' + error);
 	}
 	const folderListAsJSON = await spx.GetSubfolders(config.general.dataroot);
 	res.render('view-shows', { layout: false, folders: folderListAsJSON, errorMsg: '', user: req.session.user });

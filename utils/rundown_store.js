@@ -48,6 +48,15 @@ function createStore({ read, write } = {}) {
     if (currentKey === k) currentKey = null;
   }
 
+  // Drops the entries of all rundowns inside `folder` (a deleted project).
+  function removeFolder(folder) {
+    const prefix = key(folder) + path.sep;
+    for (const k of [...entries.keys()]) {
+      if (k.startsWith(prefix)) entries.delete(k);
+    }
+    if (currentKey !== null && currentKey.startsWith(prefix)) currentKey = null;
+  }
+
   // The entry of `file`, read from disk when not in memory (or always with
   // fresh). Resolves null when the file does not exist.
   async function load(file, { fresh = false } = {}) {
@@ -110,7 +119,7 @@ function createStore({ read, write } = {}) {
     currentKey = null;
   }
 
-  return { get, set, remove, load, save, update, withLock, setCurrent, current, isCurrent, clear };
+  return { get, set, remove, removeFolder, load, save, update, withLock, setCurrent, current, isCurrent, clear };
 }
 
 module.exports = createStore();
