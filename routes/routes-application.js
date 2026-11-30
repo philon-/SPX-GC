@@ -8,7 +8,6 @@ const fs = require('fs');
 const logger = require('../utils/logger');
 logger.debug('Application-route loading...');
 const spx = require('../utils/spx_server_functions.js');
-const cfg = require('../utils/spx_getconf.js');
 const PlayoutCCG = require('../utils/playout_casparCG.js');
 const rundownStore = require('../utils/rundown_store.js');
 const playoutService = require('../utils/playout_service.js');
@@ -17,6 +16,7 @@ const jsdom = require("jsdom");
 const { JSDOM } = jsdom;
 const { resolveInside, isPlainName, datarootFolder, projectFolder, profileFile, rundownFolder, rundownFile } = require('../utils/spx_paths.js');
 const access = require('../utils/spx_access.js');
+const { updateProfile, updateConfig } = require('../utils/json_files.js');
 
 // Project and rundown names in URLs become file system paths: they must be
 // plain names (no "/", "\" or ".."). Express decodes %2F before this runs.
@@ -176,16 +176,10 @@ router.post('/saveauthpolicy', async function (req, res) {
 		logger.debug('saveauthpolicy: Dont use auth, clear user-pass fields in config');
 	}
 
-	try {
-		const configFile = global.configfileref;
-		const configData = await GetJsonData(configFile);
+	await updateConfig((configData) => {
 		configData.general.username = user;
 		configData.general.password = pass;
-		await spx.writeFile(configFile, configData);
-		await cfg.readConfig();
-	} catch (error) {
-		logger.error('saveauthpolicy: error while saving config: ' + error);
-	}
+	});
 	res.redirect('/');
 }); // post /saveauthpolicy end
 
@@ -208,19 +202,37 @@ router.post('/config', spxAuth.CheckLogin, async (req, res) => {
 	// general settings it shows, so they are merged into the current ones:
 	// the others (apikey, allowedOrigins, ...) are kept. The other sections
 	// are replaced with what the page sends.
-	let ConfigData = req.body;
-	const general = ConfigData && ConfigData.general;
+	const general = req.body && req.body.general;
 	if (!general || typeof general !== 'object' || Array.isArray(general)) {
 		logger.warn('router.post/config - refused a config without general settings.');
 		return res.status(400).send('Config must have general settings.');
 	}
-	ConfigData.general = { ...config.general, ...general };
-	if (req.body.NewName && req.body.NewHost && req.body.NewPort) {
+	logger.debug('Saving config file ' + global.configfileref + '...');
+	try {
+		await updateConfig((current) => {
+			const next = configFromPage(req.body, current);
+			for (const key of Object.keys(current)) delete current[key];
+			Object.assign(current, next);
+		});
+	} catch (error) {
+		logger.error('router.post/config - Error while saving file: ' + error);
+		return res.status(500).render('view-appconfig', { recents: config.general.recents, layout: false, config: config, error: 'Error saving config: ' + error, user: req.session.user });
+	}
+	res.render('view-appconfig', { recents: config.general.recents, layout: false, config: config, message: 'Changes saved', user: req.session.user });
+}); // post /config end
+
+// The config the config page posted (body), on top of the saved one
+// (current): general settings the page does not show are kept, the other
+// sections are what the page sends.
+function configFromPage(body, current) {
+	let ConfigData = { ...body };
+	ConfigData.general = { ...(current.general || {}), ...body.general };
+	if (body.NewName && body.NewHost && body.NewPort) {
 		// new server was added
 		var obj = {};
-		obj["name"] = req.body.NewName;
-		obj["host"] = req.body.NewHost;
-		obj["port"] = req.body.NewPort;
+		obj["name"] = body.NewName;
+		obj["host"] = body.NewHost;
+		obj["port"] = body.NewPort;
 		if (!ConfigData.casparcg) {
 			// we are adding new servers to non-existing array
 			ConfigData.casparcg = {};
@@ -246,24 +258,9 @@ router.post('/config', spxAuth.CheckLogin, async (req, res) => {
 	delete ConfigData.NewPort;
 
 	// Added in 1.1.1
-	ConfigData.general.recents = config.general.recents || []
-
-	// Overwrite config.json
-	// let datafile = './config.json'; // hey! This is wrong!
-	let datafile = global.configfileref; // hey! This is wrong!
-	logger.debug('Saving config file ' + datafile + '...');
-
-	try {
-		await spx.writeFile(datafile, ConfigData);
-		await cfg.readConfig();
-		res.render('view-appconfig', { recents: ConfigData.general.recents, layout: false, config: config, message: 'Changes saved', user: req.session.user });
-	} catch (error) {
-		logger.error('router.post/config - Error while saving file: ' + error);
-		res.status(500).render('view-appconfig', { recents: ConfigData.general.recents, layout: false, config: config, error: 'Error saving config: ' + error, user: req.session.user });
-	}; //file written
-
-
-}); // post /config end
+	ConfigData.general.recents = (current.general && current.general.recents) || [];
+	return ConfigData;
+} // configFromPage
 
 router.get('/shows', spxAuth.CheckLogin, async (req, res) => {
 	// show list of shows (folders)
@@ -351,26 +348,25 @@ router.post('/show/:foldername/config/removeTemplate', spxAuth.CheckLogin, async
 	logger.verbose('Removing template from profile ' + req.body.showFolder);
 	let showFolder = req.body.showFolder || "";
 	let TemplateIdx = req.body.TemplIndex || 0;
-	let ProfileFile = profileFile(showFolder);
-	if (!ProfileFile) return res.status(404).send('Project not found.');
-	let profileData = await GetJsonData(ProfileFile);
-	if (!profileData || !profileData.templates || !profileData.templates[TemplateIdx]) {
-		return res.status(400).send('No template at index ' + TemplateIdx + '.');
-	}
-	let templateRef = profileData.templates[TemplateIdx].relpath;
-	profileData.templates.splice(TemplateIdx, 1);
+	let found = false;
+	const saved = await updateProfile(showFolder, (profileData) => {
+		if (!profileData.templates || !profileData.templates[TemplateIdx]) return false;
+		found = true;
+		let templateRef = profileData.templates[TemplateIdx].relpath;
+		profileData.templates.splice(TemplateIdx, 1);
 
-	// Then remove references from the users-arrays of each variables
-	if (profileData.variables && profileData.variables.length > 0) {
-		profileData.variables.forEach(function (variable) {
-			var filtered = variable.users.filter(function (value, index, arr) {
-				return value != templateRef;
+		// Then remove references from the users-arrays of each variables
+		if (profileData.variables && profileData.variables.length > 0) {
+			profileData.variables.forEach(function (variable) {
+				var filtered = variable.users.filter(function (value, index, arr) {
+					return value != templateRef;
+				});
+				variable.users = filtered;
 			});
-			variable.users = filtered;
-		});
-	}
-
-	await spx.writeFile(ProfileFile, profileData);
+		}
+	});
+	if (!saved) return res.status(404).send('Project not found.');
+	if (!found) return res.status(400).send('No template at index ' + TemplateIdx + '.');
 	res.redirect('/show/' + showFolder + '/config')
 }); // removeTemplate end
 
@@ -379,15 +375,13 @@ router.post('/show/:foldername/config/removeExtra', spxAuth.CheckLogin, async (r
 	logger.verbose('Removing extra from profile ' + req.body.showFolder);
 	let showFolder = req.body.showFolder || "";
 	let ExtraIndex = req.body.ExtraIndex || 0;
-	let ProfileFile = profileFile(showFolder);
-	if (!ProfileFile) return res.status(404).send('Project not found.');
-	let profileData = await GetJsonData(ProfileFile);
-	if (!profileData || !profileData.showExtras || !profileData.showExtras.CustomControls) {
-		return res.status(404).send('Project or extra not found.');
-	}
-	profileData.showExtras.CustomControls.splice(ExtraIndex, 1);
-	// spx.talk('Remving extra.');
-	await spx.writeFile(ProfileFile, profileData);
+	let found = false;
+	await updateProfile(showFolder, (profileData) => {
+		if (!profileData.showExtras || !profileData.showExtras.CustomControls) return false;
+		found = true;
+		profileData.showExtras.CustomControls.splice(ExtraIndex, 1);
+	});
+	if (!found) return res.status(404).send('Project or extra not found.');
 	res.redirect('/show/' + showFolder + '/config')
 }); // removeExtra end
 
@@ -398,36 +392,31 @@ router.post('/show/:foldername/config/saveExtra', spxAuth.CheckLogin, async (req
 	logger.verbose('Overwriting an extra settings in profile ' + req.body.showFolder + ' with updated values.');
 	let showFolder = req.body.showFolder || "";
 	let ExtraIndex = req.body.ExtraIndex || 0;
-	let ProfileFile = profileFile(showFolder);
-	if (!ProfileFile) return res.status(404).send('Project not found.');
-	let profileData = await GetJsonData(ProfileFile);
-	if (!profileData || !profileData.showExtras || !profileData.showExtras.CustomControls || !req.body.extraData) {
-		return res.status(404).send('Project or extra not found.');
-	}
-	profileData.showExtras.CustomControls[ExtraIndex] = req.body.extraData; // replace an item in array
+	let found = false;
+	await updateProfile(showFolder, (profileData) => {
+		if (!profileData.showExtras || !profileData.showExtras.CustomControls || !req.body.extraData) return false;
+		found = true;
+		const extras = profileData.showExtras.CustomControls;
+		extras[ExtraIndex] = req.body.extraData; // replace an item in array
 
-	if (req.body.newTXT && req.body.newVAL) {
-		// new option was added
-		var obj = {};
-		obj["text"] = req.body.newTXT;
-		obj["value"] = req.body.newVAL;
-		if (profileData.showExtras.CustomControls[ExtraIndex].items) {
-			profileData.showExtras.CustomControls[ExtraIndex].items.push(obj);
+		if (req.body.newTXT && req.body.newVAL) {
+			// new option was added
+			const option = { text: req.body.newTXT, value: req.body.newVAL };
+			if (extras[ExtraIndex].items) {
+				extras[ExtraIndex].items.push(option);
+			} else {
+				extras[ExtraIndex].items = [option];
+			}
 		}
-		else {
-			profileData.showExtras.CustomControls[ExtraIndex].items = [obj];
+
+		// remove options whose text or value was emptied
+		if (extras[ExtraIndex].items) {
+			extras[ExtraIndex].items = extras[ExtraIndex].items.filter((element) => {
+				return !(element.text == "" || element.value == "");
+			});
 		}
-	}
-
-	// remove options whose text or value was emptied
-	if (profileData.showExtras.CustomControls[ExtraIndex].items) {
-		profileData.showExtras.CustomControls[ExtraIndex].items = profileData.showExtras.CustomControls[ExtraIndex].items.filter((element) => {
-			return !(element.text == "" || element.value == "");
-		});
-	}
-
-
-	await spx.writeFile(ProfileFile, profileData);
+	});
+	if (!found) return res.status(404).send('Project or extra not found.');
 	res.redirect('/show/' + showFolder + '/config')
 }); // saveExtra end
 
@@ -444,46 +433,40 @@ router.post(
 		);
 		let showFolder = req.body.showFolder || '';
 		let TemplateIdx = req.body.TemplIndex || 0;
-		let ProfileFile = profileFile(showFolder);
-		if (!ProfileFile) return res.status(404).send('Project not found.');
-		let profileData = await GetJsonData(ProfileFile);
-		if (!profileData || !Array.isArray(profileData.templates)) {
-			return res.status(404).send('Project not found.');
-		}
-		if (!profileData.templates[TemplateIdx]) {
-			return res.status(400).send('Invalid template index.');
-		}
-
-		// Save steps as otherwise they disappear when template is saved
-		let steps;
-		if (profileData.templates[TemplateIdx].steps) {
-			steps = profileData.templates[TemplateIdx].steps;
-		}
-
 		let newData = req.body.templateData;
 		let DataFieldArray;
 		try {
 			DataFieldArray = JSON.parse(decodeURI(newData && newData.DataFields));
 		} catch (error) {
-			return res.status(400).send('Invalid template data.');
+			DataFieldArray = null;
 		}
 
-		if (profileData.projectFormat === 'OGRAF') {
-			let ografProps =
-				profileData.templates[TemplateIdx].ografProps || {};
-			newData.ografProps = ografProps;
-		}
+		let refused = null; // [status, message]
+		const saved = await updateProfile(showFolder, (profileData) => {
+			if (!Array.isArray(profileData.templates)) {
+				refused = [404, 'Project not found.'];
+			} else if (!profileData.templates[TemplateIdx]) {
+				refused = [400, 'Invalid template index.'];
+			} else if (!DataFieldArray) {
+				refused = [400, 'Invalid template data.'];
+			}
+			if (refused) return false;
 
-		profileData.templates[TemplateIdx] = newData; // replace an item in array
+			// Save steps as otherwise they disappear when template is saved
+			let steps = profileData.templates[TemplateIdx].steps;
 
-		// Save steps to new data
-		if (steps) {
-			profileData.templates[TemplateIdx].steps = steps;
-		}
+			if (profileData.projectFormat === 'OGRAF') {
+				newData.ografProps = profileData.templates[TemplateIdx].ografProps || {};
+			}
 
-		profileData.templates[TemplateIdx].DataFields = DataFieldArray;
-		// spx.talk('Saving template changes.');
-		await spx.writeFile(ProfileFile, profileData);
+			profileData.templates[TemplateIdx] = newData; // replace an item in array
+			if (steps) {
+				profileData.templates[TemplateIdx].steps = steps;
+			}
+			profileData.templates[TemplateIdx].DataFields = DataFieldArray;
+		});
+		if (!saved && !refused) refused = [404, 'Project not found.'];
+		if (refused) return res.status(refused[0]).send(refused[1]);
 		res.redirect('/show/' + showFolder + '/config');
 	},
 ); // saveTemplate end
@@ -495,13 +478,10 @@ router.post('/show/:foldername/config/saveGeneralSettings', spxAuth.CheckLogin, 
 	// console.log("Background value: " + req.body.background)
 	logger.verbose('Overwriting a profile ' + req.body.showFolder + ' with updated values.');
 	let showFolder = req.body.showFolder || "";
-	let ProfileFile = profileFile(showFolder);
-	if (!ProfileFile) return res.status(404).send('Project not found.');
-	let profileData = await GetJsonData(ProfileFile) || {};
-	profileData.general = {};
-	profileData.general.background = req.body.background;
-
-	await spx.writeFile(ProfileFile, profileData);
+	const saved = await updateProfile(showFolder, (profileData) => {
+		profileData.general = { background: req.body.background };
+	}, { create: true });
+	if (!saved) return res.status(404).send('Project not found.');
 	io.emit('SPXMessage2Client', {
 		spxcmd: 'setRendererBackgroundImage',
 		background: req.body.background
@@ -520,122 +500,118 @@ router.post('/show/:foldername/config', spxAuth.CheckLogin, async (req, res) => 
 	// RETURNS .... json data with folder and file arrays
 	//
 
-	try { // added in 1.1.1
-		logger.verbose('Adding new stuff to profile in ' + req.body.showFolder);
-		let curFolder = req.body.curFolder || "";
-		let template = req.body.template || "";
-		let showFolder = req.body.showFolder || "";
-		let command = req.body.command || "";
-		let ftype = req.body.ftype || "";
-		let customscript = req.body.customscript || "";
-		let TemplatePath = path.join(curFolder, template).trim();
-		let ProfileFile = profileFile(showFolder);
-		if (!ProfileFile) return res.status(404).send('Project not found.');
-		let profileData = await GetJsonData(ProfileFile) || {}; // or empty
-		let replaceIndex = req.body.replaceIndex || ""; // v.1.0.11 replace existing, a reimport
+	logger.verbose('Adding new stuff to profile in ' + req.body.showFolder);
+	let curFolder = req.body.curFolder || "";
+	let template = req.body.template || "";
+	let showFolder = req.body.showFolder || "";
+	let command = req.body.command || "";
+	let ftype = req.body.ftype || "";
+	let customscript = req.body.customscript || "";
+	let TemplatePath = path.join(curFolder, template).trim();
+	let replaceIndex = req.body.replaceIndex || ""; // v.1.0.11 replace existing, a reimport
 
-		switch (command) {
+	let saved;
+	try {
+		// The importers change profileData in place.
+		saved = await updateProfile(showFolder, (profileData) => {
+			switch (command) {
 
-			case 'addtemplates':
-				// Added in 1.1.4
-				// ADD SEVERAL TEMPLATES AT ONCE
-				let templates = JSON.parse(req.body.templates || []);
-				templates.forEach((template, index) => {
-					TemplatePath = path.join(curFolder, template).trim();
-					profileData = addTemplateToProfile(profileData, TemplatePath, showFolder, curFolder, replaceIndex)
-				});
-				break;
+				case 'addtemplates':
+					// Added in 1.1.4
+					// ADD SEVERAL TEMPLATES AT ONCE
+					let templates = JSON.parse(req.body.templates || []);
+					templates.forEach((template, index) => {
+						TemplatePath = path.join(curFolder, template).trim();
+						addTemplateToProfile(profileData, TemplatePath, showFolder, curFolder, replaceIndex)
+					});
+					break;
 
-			case 'addtemplate':
-				// ADD (or RE-IMPORT) A TEMPLATE
-				profileData = addTemplateToProfile(profileData, TemplatePath, showFolder, curFolder, replaceIndex)
-				if (profileData.error) {
-					res.redirect('/show/' + showFolder + '/config?ERR=templateDefinitionMissing')
-				}
-				break;
+				case 'addtemplate':
+					// ADD (or RE-IMPORT) A TEMPLATE
+					addTemplateToProfile(profileData, TemplatePath, showFolder, curFolder, replaceIndex)
+					break;
 
-			case 'addshowextra':
-				// ------------------------------------- ADDING EXTRA -----------------
-				let newExtra = {};
-				switch (ftype) {
-					case 'button':
-						newExtra.description = 'A new push button';
-						newExtra.ftype = 'button';
-						newExtra.bgclass = 'bg_blue';
-						newExtra.text = 'Hello world';
-						newExtra.fcall = "demo_popup('Hello world!')";
-						break;
+				case 'addshowextra':
+					// ------------------------------------- ADDING EXTRA -----------------
+					let newExtra = {};
+					switch (ftype) {
+						case 'button':
+							newExtra.description = 'A new push button';
+							newExtra.ftype = 'button';
+							newExtra.bgclass = 'bg_blue';
+							newExtra.text = 'Hello world';
+							newExtra.fcall = "demo_popup('Hello world!')";
+							break;
 
-					case 'togglebutton':
-						newExtra.description = 'A new toggle button';
-						newExtra.ftype = 'togglebutton';
-						newExtra.bgclass = 'bg_blue';
-						newExtra.text0 = 'START ME';
-						newExtra.text1 = 'STOP ME';
-						newExtra.fcall = 'demo_toggle(this)';
-						break;
+						case 'togglebutton':
+							newExtra.description = 'A new toggle button';
+							newExtra.ftype = 'togglebutton';
+							newExtra.bgclass = 'bg_blue';
+							newExtra.text0 = 'START ME';
+							newExtra.text1 = 'STOP ME';
+							newExtra.fcall = 'demo_toggle(this)';
+							break;
 
-					case 'selectbutton':
-						newExtra.description = 'Selectbutton demo';
-						newExtra.ftype = 'selectbutton';
-						newExtra.bgclass = 'bg_blue';
-						newExtra.text = 'Play';
-						newExtra.fcall = 'playSelectedAudio';
-						newExtra.value = 'media/wav/applause.wav';
-						newExtra.items = [];
-						let option0 = {};
-						option0.text = 'Applause';
-						option0.value = 'media/wav/applause.wav';
-						newExtra.items.push(option0);
-						let option1 = {};
-						option1.text = 'No!';
-						option1.value = 'media/wav/no.wav';
-						newExtra.items.push(option1);
-						let option2 = {};
-						option2.text = 'Yesss!';
-						option2.value = 'media/wav/yes.wav';
-						newExtra.items.push(option2);
-						break;
+						case 'selectbutton':
+							newExtra.description = 'Selectbutton demo';
+							newExtra.ftype = 'selectbutton';
+							newExtra.bgclass = 'bg_blue';
+							newExtra.text = 'Play';
+							newExtra.fcall = 'playSelectedAudio';
+							newExtra.value = 'media/wav/applause.wav';
+							newExtra.items = [];
+							let option0 = {};
+							option0.text = 'Applause';
+							option0.value = 'media/wav/applause.wav';
+							newExtra.items.push(option0);
+							let option1 = {};
+							option1.text = 'No!';
+							option1.value = 'media/wav/no.wav';
+							newExtra.items.push(option1);
+							let option2 = {};
+							option2.text = 'Yesss!';
+							option2.value = 'media/wav/yes.wav';
+							newExtra.items.push(option2);
+							break;
 
-					default:
-						logger.warn('Warning: Extra type ' + ftype + ' is unknown. Adding nothing to the profile-file.');
-						break;
-				}
-				if (!profileData.showExtras) {
-					// lets add a showExtras section to profile
-					profileData.showExtras = {};
-					profileData.showExtras.CustomControls = [];
-				}
-				profileData.showExtras.CustomControls.push(newExtra);
-				break;
+						default:
+							logger.warn('Warning: Extra type ' + ftype + ' is unknown. Adding nothing to the profile-file.');
+							break;
+					}
+					if (!profileData.showExtras) {
+						// lets add a showExtras section to profile
+						profileData.showExtras = {};
+						profileData.showExtras.CustomControls = [];
+					}
+					profileData.showExtras.CustomControls.push(newExtra);
+					break;
 
-			case 'addshowextrascript':
-				// ------------------------------- ADDING SHOW EXTRA SCRIPT -----------------
-				if (!profileData.showExtras) {
-					// lets add a showExtras section to profile
-					profileData.showExtras = {};
-					profileData.showExtras.CustomControls = [];
-				}
-				profileData.showExtras.customscript = customscript;
-				break;
+				case 'addshowextrascript':
+					// ------------------------------- ADDING SHOW EXTRA SCRIPT -----------------
+					if (!profileData.showExtras) {
+						// lets add a showExtras section to profile
+						profileData.showExtras = {};
+						profileData.showExtras.CustomControls = [];
+					}
+					profileData.showExtras.customscript = customscript;
+					break;
 
-			default:
-				// --------------------------- UNKNOWN COMMAND -----------------
-				logger.warn('Warning: Command ' + command + ' is unknown. Adding nothing to the profile-file.');
-				break;
-		}
-
-		// Answer only once the profile is saved (a failed save goes to the
-		// catch below instead of being reported as done).
-		await spx.writeFile(ProfileFile, profileData);
-		if (!res.headersSent) res.redirect('/show/' + showFolder + '/config');
+				default:
+					// --------------------------- UNKNOWN COMMAND -----------------
+					logger.warn('Warning: Command ' + command + ' is unknown. Adding nothing to the profile-file.');
+					return false; // nothing to save
+			}
+		}, { create: true });
 	} catch (error) {
-		logger.error('showconfig / ' + error);
-		if (res.headersSent) return;
 		if (error instanceof TemplatePathRefused) return res.status(403).send(error.message);
-		res.status(500).send('Could not update the project: ' + error);
-	}; //file written
-
+		if (error instanceof TemplateDefinitionMissing) {
+			logger.warn('showconfig / ' + error.message);
+			return res.redirect('/show/' + showFolder + '/config?ERR=templateDefinitionMissing');
+		}
+		throw error;
+	}
+	if (!saved) return res.status(404).send('Project not found.');
+	res.redirect('/show/' + showFolder + '/config');
 }); // browseTemplates API post request end
 
 
@@ -1332,9 +1308,6 @@ router.post('/gc/saveConfigChanges', spxAuth.CheckLogin, async (req, res) => {
 	// Returns: Ajax response
 
 	logger.verbose('Overwriting config with updated values.');
-	var ConfigFile = global.configfileref;
-	var ConfigData = await GetJsonData(ConfigFile);
-
 	const key = String(req.body.key);
 	const val = req.body.val;
 	if (!Object.hasOwn(CONTROLLER_CONFIG_VALUES, key) || !CONTROLLER_CONFIG_VALUES[key].includes(val)) {
@@ -1342,9 +1315,9 @@ router.post('/gc/saveConfigChanges', spxAuth.CheckLogin, async (req, res) => {
 		return res.status(400).send('This setting cannot be changed here, or the value is not valid.');
 	}
 
-	ConfigData.general[key] = val;
-	global.config = ConfigData; // update mem version also
-	await spx.writeFile(ConfigFile, ConfigData);
+	await updateConfig((ConfigData) => {
+		ConfigData.general[key] = val;
+	});
 	let response = ['Config changed']
 	res.status(200).send(response); // ok 200 AJAX RESPONSE
 }); // saveConfigChanges ended
@@ -1398,6 +1371,7 @@ function newItemID(rundown) {
 }
 
 class TemplatePathRefused extends Error {}
+class TemplateDefinitionMissing extends Error {}
 function templateFileInside(templatePath) {
 	const file = resolveInside(path.join(spx.getStartUpFolder(), 'ASSETS', 'templates'), templatePath);
 	if (!file) throw new TemplatePathRefused('Templates can only be imported from ASSETS/templates: ' + templatePath);
@@ -1599,6 +1573,9 @@ function addTemplateToProfile(profileData, TemplatePath, showFolder, curFolder, 
 	console.log(importMessage)
 	const dom = new JSDOM(templatehtml, { runScripts: "dangerously" });
 	SPXGCTemplateDefinition = dom.window.SPXGCTemplateDefinition; // Mandatory!
+	if (!SPXGCTemplateDefinition || typeof SPXGCTemplateDefinition !== 'object') {
+		throw new TemplateDefinitionMissing('No SPXGCTemplateDefinition in ' + TemplatePath);
+	}
 
 	if (!SPXGCTemplateDefinition.description) { SPXGCTemplateDefinition.description = "" };
 	if (!SPXGCTemplateDefinition.playserver) { SPXGCTemplateDefinition.playserver = "-" };

@@ -11,6 +11,7 @@ const spx = require('../utils/spx_server_functions.js');
 
 const net = require('net');
 const { openFolderInOS, datarootFolder } = require('../utils/spx_paths.js');
+const { updateConfig } = require('../utils/json_files.js');
 
 
 // ROUTES CCG -----------------------------------------------------------------------------------
@@ -90,17 +91,14 @@ router.post('/disable', async (req, res) => {
   // Added in 1.1.0. Set "disabled" state of the given CasparCG server
   // This only affects playback commands. Initialization works normally.
   logger.verbose('CasparCG server ' + req.body.server + ' disabled to ' + req.body.disabled);
-  var ConfigFile = global.configfileref;
-  var ConfigData = await spx.GetJsonData(ConfigFile);
-  if (ConfigData.casparcg.servers) {
-    ConfigData.casparcg.servers.forEach((serverItem,index) => {
+  await updateConfig((ConfigData) => {
+    const servers = (ConfigData.casparcg && ConfigData.casparcg.servers) || [];
+    servers.forEach((serverItem) => {
       if (serverItem.name == req.body.server) {
         serverItem.disabled = req.body.disabled
       }
     });
-  }
-  global.config = ConfigData; // update mem version also
-  await spx.writeFile(ConfigFile,ConfigData);
+  });
   let response = ['Config changed']
   res.status(200).send(response); // ok 200 AJAX RESPONSE
 });

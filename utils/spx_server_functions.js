@@ -822,23 +822,17 @@ module.exports = {
   }, // shortifyString
 
   setRecents: function (rundownRef) {
-    try {
-      // request ..... string "folder/file" reference
-      // return ...... nothing
-      // Will manage up to 3 recents in global.config.general.recents[]
-      let recentsArray = config.general.recents || []; // ['FOLDER1/FILE1','FOLDER2/FILE2','FOLDER3/FILE3',];
-      recentsArray.forEach((item,index) => {
-          if (item == rundownRef) {
-              recentsArray.splice(index,1);
-          }
-      });
-      recentsArray.unshift(rundownRef);
-      if (recentsArray.length > 5 ) {recentsArray.length = 5}; // limit to 5
-      config.general.recents = recentsArray;
-      this.writeFile(configfileref,config);
-    } catch (error) {
-      logger.error('ERROR in spx.setRecents (fileref: ' + rundownRef + '): ' + error);  
-    }
+    // request ..... string "folder/file" reference
+    // return ...... a promise, resolved when saved (errors are logged)
+    // Keeps the last 5 opened rundowns in config.general.recents, newest first.
+    return require('./json_files.js').updateConfig((configData) => {
+      const general = configData.general || (configData.general = {});
+      const recents = (general.recents || []).filter((item) => item != rundownRef);
+      recents.unshift(rundownRef);
+      general.recents = recents.slice(0, 5);
+    }).catch((error) => {
+      logger.error('ERROR in spx.setRecents (fileref: ' + rundownRef + '): ' + error);
+    });
   },
 
 

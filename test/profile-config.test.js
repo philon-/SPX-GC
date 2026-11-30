@@ -222,6 +222,17 @@ describe('Project settings', () => {
     assert.deepEqual(sent.messages().filter((m) => m.spxcmd === 'setRendererBackgroundImage'), [], 'renderers keep their background');
   });
 
+  it('importing a file without SPXGCTemplateDefinition shows the "definition missing" message and changes nothing', async () => {
+    const folder = path.join(spx.dir, 'ASSETS', 'templates', 'nodefinition');
+    fs.mkdirSync(folder, { recursive: true });
+    fs.writeFileSync(path.join(folder, 'Plain.html'), '<!doctype html><html><body><p>No definition here</p></body></html>');
+    const before = fs.readFileSync(profileFile, 'utf8');
+    const res = await config({ command: 'addtemplate', curFolder: folder.split(path.sep).join('/'), template: 'Plain.html' });
+    assert.equal(res.status, 302);
+    assert.equal(res.headers.get('location'), `/show/${PROJECT}/config?ERR=templateDefinitionMissing`);
+    assert.equal(fs.readFileSync(profileFile, 'utf8'), before);
+  });
+
   // The project comes from the form's showFolder. Empty, it used to name
   // the dataroot itself, and a profile.json was written there.
   it('edits without a project name answer 404 and write nothing into the dataroot', async () => {

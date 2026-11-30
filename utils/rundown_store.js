@@ -19,19 +19,16 @@
 //   /api/v1/rundown/get returns and what "the open rundown" means.
 
 const path = require('path');
+const { withLock, fileKey } = require('./file_lock.js');
 
 function createStore({ read, write } = {}) {
   const entries = new Map(); // key -> rundown data
-  const locks = new Map(); // key -> tail promise of the queue
   let currentKey = null;
 
   const readFile = read || ((file) => require('./spx_server_functions.js').readJson(file));
   const writeFile = write || ((file, data) => require('./spx_server_functions.js').writeFile(file, data));
 
-  function key(file) {
-    const resolved = path.resolve(String(file));
-    return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
-  }
+  const key = fileKey;
 
   function get(file) {
     return entries.get(key(file)) || null;
@@ -76,18 +73,8 @@ function createStore({ read, write } = {}) {
     if (data) await writeFile(file, data);
   }
 
-  // Runs fn() after earlier queued work on the same file has finished.
-  function withLock(file, fn) {
-    const k = key(file);
-    const previous = locks.get(k) || Promise.resolve();
-    const run = previous.then(() => fn());
-    const tail = run.catch(() => {}); // a failed step must not block the queue
-    locks.set(k, tail);
-    tail.then(() => {
-      if (locks.get(k) === tail) locks.delete(k);
-    });
-    return run;
-  }
+  // withLock(file, fn): see file_lock.js (shared with profile and config
+  // updates).
 
   // Loads the rundown, lets mutate(data) change it in place and saves it
   // (unless mutate returns false), all under the file's lock. Resolves with

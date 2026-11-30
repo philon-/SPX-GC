@@ -1,8 +1,8 @@
 
-const fs = require('fs');
 const logger = require('./logger.js');
 const spx = require('../utils/spx_server_functions.js');
 const access = require('./spx_access.js');
+const { updateConfig } = require('./json_files.js');
 
 // Public API middleware (see spx_access.js). Kept under its old name.
 const CheckAPIKey = access.requireApiAccess;
@@ -11,14 +11,13 @@ const CheckAPIKey = access.requireApiAccess;
 // Store the password as a current-format hash when it was saved in the
 // legacy (reversible) format. Called after a successful login, the only
 // time the plaintext is known.
-function upgradeLegacyPassword(plaintext) {
+async function upgradeLegacyPassword(plaintext) {
   try {
     if (!spx.isLegacyHash(config.general.password)) return;
     const newHash = spx.hash(plaintext);
-    const configData = JSON.parse(fs.readFileSync(global.configfileref, 'utf8'));
-    configData.general.password = newHash;
-    fs.writeFileSync(global.configfileref, JSON.stringify(configData, null, 2), 'utf8');
-    config.general.password = newHash;
+    await updateConfig((configData) => {
+      configData.general.password = newHash;
+    });
     logger.info('CheckLogin: stored password upgraded to the current hash format.');
   } catch (error) {
     logger.error('CheckLogin: could not upgrade the stored password hash: ' + error);
@@ -54,7 +53,7 @@ async function CheckLogin(req,res,next) {
     }
 
     if (USER==AllowedUser && spx.hashcompare(PASS,config.general.password)) {
-      upgradeLegacyPassword(PASS);
+      await upgradeLegacyPassword(PASS);
       // New session id on login (prevents session fixation).
       req.session.regenerate((err) => {
         if (err) {
