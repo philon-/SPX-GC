@@ -24,11 +24,12 @@ module.exports = {
 
     clearChannelsFromGCServer: function (serverName='') {
       // Clears channels 1-8 of the given server, or of every connected
-      // server when no name is given. Returns false (and clears nothing)
-      // when the named server is not configured.
+      // server that is not switched off in SPX when no name is given (a
+      // disabled server is outside SPX's control). Returns false (and
+      // clears nothing) when the named server is not configured.
       //TODO: add 2nd parameter an Array of layer numbers...
       let ClearAMCPCommand = 'CLEAR 1\r\n CLEAR 2\r\n CLEAR 3\r\n CLEAR 4\r\n CLEAR 5\r\n CLEAR 6\r\n CLEAR 7\r\n CLEAR 8\r\n';
-      let sockets = global.CCGSockets; // servers added to config after startup have no socket yet
+      let sockets = global.CCGSockets.filter((socket) => !this.isDisabled(socket.spxname)); // servers added to config after startup have no socket yet
       if (serverName) {
         sockets = [this.getServerSocket(serverName)];
         if (!sockets[0]) {

@@ -1,7 +1,8 @@
 // Panic and "clear all layers": GET /api/v1/panic (API, Companion) and
 // POST /gc/clearPlayouts (controller menu, all servers or one server).
 // Both clear the web renderers, turn the controllers' on-air lights off and
-// send CLEAR to CasparCG channels 1-8.
+// send CLEAR to CasparCG channels 1-8 (of every server that is not switched
+// off in SPX, or of the one named server).
 
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
@@ -43,6 +44,18 @@ const getWithBody = (url, body) =>
     });
     req.end(payload);
   });
+
+// The CasparCG lines received during `ms` from now.
+const ccgCommandsDuring = async (spx, ms) => {
+  const start = spx.casparcg.commands.length;
+  await new Promise((r) => setTimeout(r, ms));
+  return spx.casparcg.commands.slice(start);
+};
+
+const setDisabled = async (spx, disabled) => {
+  const res = await post(`${spx.baseUrl}/CCG/disable`, { server: 'OVERLAY', disabled });
+  assert.equal(res.status, 200);
+};
 
 describe('GET /api/v1/panic', () => {
   let spx;
@@ -88,6 +101,24 @@ describe('GET /api/v1/panic', () => {
     const res = await fetch(`${spx.baseUrl}/api/v1/panic`, { signal: AbortSignal.timeout(3000) });
     assert.equal(res.status, 200);
     assert.deepEqual(await ccg, CHANNELS);
+  });
+
+  it('skips CasparCG servers that are switched off in SPX', async () => {
+    // A disabled server is outside SPX's control: panic must not wipe
+    // what is on air there. The web renderers are still cleared.
+    await setDisabled(spx, true);
+    try {
+      const client = spx.listener.next('SPXMessage2Client', (d) => d.spxcmd === 'clearAllLayers');
+      const during = ccgCommandsDuring(spx, 500);
+      assert.equal((await fetch(`${spx.baseUrl}/api/v1/panic`)).status, 200);
+      await client;
+      assert.deepEqual(await during, []);
+    } finally {
+      await setDisabled(spx, false);
+    }
+    const ccg = ccgCommandsUntil(spx, 'CLEAR 8');
+    assert.equal((await fetch(`${spx.baseUrl}/api/v1/panic`)).status, 200);
+    assert.deepEqual(await ccg, CHANNELS, 'cleared again once enabled');
   });
 });
 
@@ -136,6 +167,21 @@ describe('POST /gc/clearPlayouts', () => {
     const res = await post(`${spx.baseUrl}/gc/clearPlayouts`, { server: 'overlay' });
     assert.equal(res.status, 200);
     assert.deepEqual(await ccg, CHANNELS);
+  });
+
+  it('clear all skips a switched-off server; naming it still clears it', async () => {
+    await setDisabled(spx, true);
+    try {
+      const during = ccgCommandsDuring(spx, 500);
+      assert.equal((await post(`${spx.baseUrl}/gc/clearPlayouts`, { server: '' })).status, 200);
+      assert.deepEqual(await during, []);
+      // Clearing that server by name is the operator's explicit choice.
+      const ccg = ccgCommandsUntil(spx, 'CLEAR 8');
+      assert.equal((await post(`${spx.baseUrl}/gc/clearPlayouts`, { server: 'OVERLAY' })).status, 200);
+      assert.deepEqual(await ccg, CHANNELS);
+    } finally {
+      await setDisabled(spx, false);
+    }
   });
 
   it('answers 404 for an unknown server, clears nothing, and keeps working', async () => {
