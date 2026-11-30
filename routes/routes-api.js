@@ -171,7 +171,14 @@ router.post('/savefile/:filebasename', ui, async (req, res) => {
     }
     logger.debug('Saving file ' + datafile + '...');
     let data = req.body;
-    await spx.writeFile(datafile,data);
+    // A rundown held in memory (see utils/rundown_store.js) gets the new
+    // data too, so a later play does not write the old copy over it.
+    await rundownStore.withLock(datafile, async () => {
+      if (rundownStore.get(datafile)) {
+        rundownStore.set(datafile, data);
+      }
+      await spx.writeFile(datafile,data);
+    });
     res.status(200).send('OK, created file ' + datafile); // ok 200 AJAX RESPONSE
   } catch (error) {
     logger.error('Error while saving ' + datafile + ': ' + error);
