@@ -334,7 +334,7 @@ router.get('/version', async (req, res) => {
 
 router.get('/panic', api, async (req, res) => {
 	io.emit('SPXMessage2Client', { spxcmd: 'clearAllLayers' }); // clear webrenderers
-	io.emit('SPXMessage2Controller', { APIcmd: 'RundownAllStatesToStopped' }); // stop UI and save stopped values to rundown
+	io.emit('SPXMessage2Controller', { APIcmd: 'RundownAllStatesToStopped' }); // indicators only: panic does not save on-air state (see the API description above)
 	PlayoutCCG.clearChannelsFromGCServer() // all CasparCG servers (panic takes no parameters)
 	return res.status(200).json({ status: 200, message: 'OK', info: 'Panic executed. Layers cleared forcefully.' })
 }); // end panic

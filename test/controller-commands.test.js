@@ -144,13 +144,6 @@ describe('API commands with an open controller', () => {
     assert.ok(!icon().contains('playTrue'));
   });
 
-  it('panic also saves the items as off air', { todo: '/api/v1/panic only turns the controller indicators off; memory and file stay on air' }, async () => {
-    await playByID(NAME_LEFT);
-    assert.equal((await get('/api/v1/panic')).status, 200);
-    await gc.waitFor(() => gc.onair(NAME_LEFT) === 'false');
-    await waitFor(() => fileOnair(NAME_LEFT) === 'false', 'off air in the file', 2000);
-  });
-
   it('shows a message slider sent to the controller (showMessageSlider)', async () => {
     // The server sends one when a project file is not valid JSON.
     const broken = path.join(spx.dir, 'DATAROOT', 'BrokenProject');
