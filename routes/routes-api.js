@@ -341,7 +341,8 @@ router.post('/exportCSVfile', ui, async (req, res) => {
     });
 
     let timestamp  = spx.prettifyDate(new Date(), 'YYYY-MM-DD-HHMMSS');
-    let filenameref = item_relpath.split('.')[0].replace('\\', '/').split('/').slice(-1)[0];
+    // Every "\" (relpath saved on Windows), so no folder part is left.
+    let filenameref = item_relpath.split('.')[0].replace(/\\/g, '/').split('/').slice(-1)[0];
 
     // generate CSV folder if not there
     let CSVfolder = path.join(spx.getStartUpFolder(), 'ASSETS', 'csv')

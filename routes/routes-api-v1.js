@@ -24,7 +24,7 @@ const axios = require('axios')
 const PlayoutCCG = require('../utils/playout_casparCG.js');
 const { query } = require("../utils/logger");
 const access = require('../utils/spx_access.js');
-const { resolveInside } = require('../utils/spx_paths.js');
+const { resolveInside, isPlainName } = require('../utils/spx_paths.js');
 const api = access.requireApiAccess; // public API access, see utils/spx_access.js
 let apiCache = [] // used to cache [undocumented] API calls
 let ack = 'Sent request to SPX server. Acknowledgement is not to be expected.'
@@ -459,9 +459,14 @@ router.get('/rundown/load/', api, async (req, res) => {
 	let file = await spx.strip(req.query.file);
 	console.log('Loading rundown: ' + file);
 
-	// Added in 1.3.1 check if it exists
-	let project = file.split('/')[0];
-	let rundown = file.split('/')[1];
+	// Exactly "Project/Rundown", plain names: anything else could point
+	// outside the dataroot (and the answer would tell whether it exists).
+	const parts = file.split('/');
+	if (parts.length !== 2 || !parts.every(isPlainName)) {
+		logger.warn('rundown/load: refused file [' + file + '], expected Project/Rundown.');
+		return res.status(400).json({ status: 400, message: 'Parameter file must be Project/Rundown.' });
+	}
+	let [project, rundown] = parts;
 	let fullPath = path.resolve(spx.getDatarootFolder(), project, 'data', rundown + '.json');
 	if (!fs.existsSync(fullPath)) {
 		let errMsg = 'Rundown [' + file + '] not found, cannot load it.';
