@@ -342,25 +342,15 @@ function ajaxpost(urlPath, data, prepopulated='false'){
       });
 } // ajaxpost ended
 
-function ajaxpostform(urlPath, FormNro){
-} // ajaxpostform ended
-
-function aFunctionTest() {
-    // execute a test function on the server
-    // this gets triggered by menu > ping
-    console.log('Sending testfunction request to server. See server console / log with PING -identifier...')
-    AJAXGET('/CCG/testfunction/');
-} //aFunctionTest
-
-// Filename validation for project/ruindown prompts
+// Filename validation for project/rundown prompts
 // Added in 1.3.0
 var isValid=(function(){
     var rg1=/^[^\\/:\*\?"<>\|]+$/; // forbidden characters \ / : * ? " < > |
     var rg2=/^\./; // cannot start with dot (.)
     var rg3=/^\_/; // cannot start with underscore (_)
-    var rg4=/^(nul|prn|con|lpt[0-9]|com[0-9])(\.|$)/i; // forbidden file names
+    var rg4=/^(con|prn|aux|nul|com[0-9\u00b9\u00b2\u00b3]|lpt[0-9\u00b9\u00b2\u00b3])(\.|$)/i; // names reserved by Windows, also with an extension
     return function isValid(str){
-        return rg1.test(str)&&!rg2.test(str)&&!rg3.test(str)&&!rg3.test(str);
+        return rg1.test(str)&&!rg2.test(str)&&!rg3.test(str)&&!rg4.test(str);
     }
 })();
 
@@ -423,7 +413,7 @@ function addshow(ModalID) {
 async function AJAXGET(URL) {
     // Sends a GET request to server.
     // Async keyword added in 1.0.15.
-    // require ..... URL (such as '/CCG/testfunction/' )
+    // require ..... URL (such as '/api/openFileFolder?openFolderOnly=csv' )
     // returns ..... true/false based on HTTP status codes, such as
     //               200 OK
     //               409 Conflict
@@ -528,15 +518,6 @@ function cfg() {
     let foldname = document.getElementById("hidden_folder").value;
     document.location = '/show/' + foldname + "/config";
 } // del ended
-
-function checkAllConnections() {
-    // require ..... nothing
-    // returns ..... forces server to check for CCG connections and pushes updates to indicators via socket.io
-    function aFunctionTest() {
-        // execute a test function on the server
-        AJAXGET('/CCG/testfunction/');
-    }
-} //checkAllConnections
 
 function checkKey(e) {
     // require ..... keyboard event
