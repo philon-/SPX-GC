@@ -471,41 +471,50 @@ router.post(
 			showFolder,
 			'profile.json',
 		);
-		let profileData = await GetJsonData(ProfileFile);
-
-		// Save steps as otherwise they disappear when template is saved
-		let steps;
-		if (profileData.templates[TemplateIdx].steps) {
-			steps = profileData.templates[TemplateIdx].steps;
-		}
-
-		let newData = req.body.templateData || {};
-
-		if (profileData.projectFormat === 'OGRAF') {
-			let ografProps =
-				profileData.templates[TemplateIdx].ografProps || {};
-			newData.ografProps = ografProps;
-		}
-
-		profileData.templates[TemplateIdx] = newData; // replace an item in array
-
-		// Save steps to new data
-		if (steps) {
-			profileData.templates[TemplateIdx].steps = steps;
-		}
-
-		// get DataFields and replace that
-		let DataFieldArray = JSON.parse(
-			decodeURI(profileData.templates[TemplateIdx].DataFields),
-		);
-		profileData.templates[TemplateIdx].DataFields = DataFieldArray;
-		// spx.talk('Saving template changes.');
 		try {
+			let profileData = await GetJsonData(ProfileFile);
+			if (!profileData || !Array.isArray(profileData.templates)) {
+				return res.status(404).send('Project not found.');
+			}
+			if (!profileData.templates[TemplateIdx]) {
+				return res.status(400).send('Invalid template index.');
+			}
+
+			// Save steps as otherwise they disappear when template is saved
+			let steps;
+			if (profileData.templates[TemplateIdx].steps) {
+				steps = profileData.templates[TemplateIdx].steps;
+			}
+
+			let newData = req.body.templateData;
+			let DataFieldArray;
+			try {
+				DataFieldArray = JSON.parse(decodeURI(newData && newData.DataFields));
+			} catch (error) {
+				return res.status(400).send('Invalid template data.');
+			}
+
+			if (profileData.projectFormat === 'OGRAF') {
+				let ografProps =
+					profileData.templates[TemplateIdx].ografProps || {};
+				newData.ografProps = ografProps;
+			}
+
+			profileData.templates[TemplateIdx] = newData; // replace an item in array
+
+			// Save steps to new data
+			if (steps) {
+				profileData.templates[TemplateIdx].steps = steps;
+			}
+
+			profileData.templates[TemplateIdx].DataFields = DataFieldArray;
+			// spx.talk('Saving template changes.');
 			await spx.writeFile(ProfileFile, profileData);
 			res.redirect('/show/' + showFolder + '/config');
 		} catch (error) {
 			logger.error('saveTemplate Error while saving file: ' + error);
-		} //file written
+			res.status(500).send('Could not save the template: ' + error);
+		}
 	},
 ); // saveTemplate end
 
@@ -1250,6 +1259,7 @@ router.post('/gc/:foldername/:filename/', spxAuth.CheckLogin, async (req, res) =
 
 		default:
 			logger.warn('Warning: unknown gc-post command: ' + data.command);
+			res.status(400).send('Unknown command.');
 			break;
 	}
 }); // gc post end
@@ -1364,6 +1374,9 @@ router.post('/gc/duplicateRundown', spxAuth.CheckLogin, async (req, res) => {
 	// Request: data obj
 	let foldname = req.body.foldname;
 	let filename = req.body.filename;
+	if (!isPlainName(foldname) || !isPlainName(filename)) {
+		return res.status(400).send('Project and rundown names are required.');
+	}
 	let filerefe = path.normalize(path.join(config.general.dataroot, foldname, 'data', filename));
 	try {
 		await spx.duplicateFile(filerefe, ' copy');
