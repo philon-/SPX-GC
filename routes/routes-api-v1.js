@@ -351,7 +351,6 @@ router.get('/feedproxy', api, async (req, res) => {
 	URL = URL.replace(/&path=/g, '###');
 	axios.get(URL)
 		.then(function (response) {
-			res.header('Access-Control-Allow-Origin', '*')
 			switch (req.query.format) {
 				case 'xml':
 					res.set('Content-Type', 'application/rss+xml')
@@ -433,7 +432,6 @@ function executeGETRequest(req, res) {
 		})
 
 		.then((response) => {
-			res.header('Access-Control-Allow-Origin', '*')
 			// console.log('Response status:', response.statusText, response.status, response.data);
 			logger.verbose('executeGETRequest response: ' + response.status);
 			res.status(response.status || 200).send(response.data);
@@ -445,14 +443,11 @@ function executeGETRequest(req, res) {
 				// console.log('status....', error.response.status);
 				// console.log('headers...', error.response.headers);
 				res.status(error.response.status || 500).send(error.response.data);
-			} else if (error.request) {
-				// The request was made but no response was received
-				// console.log('request...', error.request);
-				res.status(500).send(error.request);
 			} else {
-				// Something happened in setting up the request
-				// console.log('Error msg...', error.message);
-				res.status(500).send(error.message);
+				// No answer (unreachable, timeout) or the request could not be
+				// made. (error.request is a ClientRequest: sending it threw
+				// and the request hung.)
+				res.status(500).json({ type: 'error', message: error.message });
 			}
 		});
 } // end executeGETRequest

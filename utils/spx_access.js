@@ -33,10 +33,14 @@ const logger = require('./logger.js');
 // Endpoints that templates and renderers call. Renderers (OBS, CasparCG)
 // have no login session and may run from another origin, so these stay
 // callable from anywhere. They must remain safe to call unauthenticated.
+//
+// Not /api/v1/feedproxy: it fetches any URL the SPX machine can reach, so
+// from anywhere it would let any web page read intranet and localhost
+// services through the operator's browser. Templates served by SPX call it
+// from the same origin; other origins need allowedOrigins or the API key.
 const TEMPLATE_ENDPOINTS = new Set([
   '/api/logger',
   '/api/readexceldata',
-  '/api/v1/feedproxy',
   '/api/v1/version',
 ]);
 
