@@ -45,17 +45,23 @@ module.exports = {
     // Generate template data entry XML for CasparCG.
     // decodeURIComponent and UnSwapCharacters() added here to workaround issue #5.
     // require ..... fieldID, such as 'f0' and value such as 'Tuomo'
-    // returns ..... component element as xml string, example:
+    // returns ..... component element as xml string (not yet escaped for
+    // AMCP, see amcpString), example:
     /*
-    <componentData id=\"f0\">
-        <data id=\"text\" value=\"Donald Trump\"/>
+    <componentData id="f0">
+        <data id="text" value="Donald Trump"/>
     </componentData>
     */
 
     logger.debug('CGComponentFactory (for XML data only) - fieldID: ' + fieldID + ', value: ' + value);
 
-    let decodedValue = decodeURIComponent(value) || ""; // changed again. Was += " " and then "null" <:-/
-    return `<componentData id=\\"${fieldID}\\"><data id=\\"text\\" value=\\"${decodedValue}\\"/></componentData>`;
+    let decodedValue = value || ""; // changed again. Was += " " and then "null" <:-/
+    try {
+      decodedValue = decodeURIComponent(decodedValue);
+    } catch (error) {
+      // Not URI-encoded (such as "100%"): use as is.
+    }
+    return `<componentData id="${xmlAttribute(fieldID)}"><data id="text" value="${xmlAttribute(decodedValue)}"/></componentData>`;
   },
 
 
@@ -84,6 +90,11 @@ module.exports = {
       logger.verbose('Server ' + data.playserver + ' temporarily disabled, canceling playout commands.' );
       return;
     }
+
+    if (!/^\d+$/.test(String(data.playchannel)) || !/^\d+$/.test(String(data.playlayer))) {
+      logger.warn('Invalid CasparCG channel [' + data.playchannel + '] or layer [' + data.playlayer + ']. Skipping CCG command ' + data.command);
+      return;
+    }
     
 
 
@@ -104,6 +115,7 @@ module.exports = {
     logger.debug('CasparCG playoutController ' + JSON.stringify(data,null,4));
     logger.debug('Generating DATA for CasparCG [command ' + data.command + '], source: ' +  JSON.stringify(data.fields,null,4));
     let TEMPLATEDATA = "";
+    let JSONFIELDS = []; // [field, value] pairs
     var DataStr = "";
     if (data.command == "ADD" || data.command == "UPDATE") {
         if (data.fields) {
@@ -123,7 +135,7 @@ module.exports = {
 
               logger.debug('Generating JSON data for CasparCG, field: ' + item.field + ', value: ' + value);
 
-              TEMPLATEDATA += '\\"' + item.field + '\\":\\"' + value + '\\",';
+              JSONFIELDS.push([item.field, value]);
             }
           });
         }
@@ -131,11 +143,7 @@ module.exports = {
           // finalize XML format
           DataStr = "<templateData>" + TEMPLATEDATA + "</templateData>";
         } else {
-          // finalize JSON formatby removing trailing comma
-          if (TEMPLATEDATA.slice(-1)==','){
-            TEMPLATEDATA = TEMPLATEDATA.slice(0, -1);
-          }
-          DataStr = "{" + TEMPLATEDATA + "}";
+          DataStr = JSON.stringify(Object.fromEntries(JSONFIELDS));
         }
       }
 
@@ -145,11 +153,11 @@ module.exports = {
     try {
       switch (data.command) {
         case 'ADD':
-          global.CCGSockets[this.getSockIndex(data.playserver)].write('CG ' + GFX_Chan + '-' + GFX_Laye + ' ADD 1 "' + GFX_Teml + '" 1 "' + DataStr + '"\r\n');
+          global.CCGSockets[this.getSockIndex(data.playserver)].write('CG ' + GFX_Chan + '-' + GFX_Laye + ' ADD 1 "' + GFX_Teml + '" 1 "' + amcpString(DataStr) + '"\r\n');
           break;
 
         case 'UPDATE':
-          global.CCGSockets[this.getSockIndex(data.playserver)].write('CG ' + GFX_Chan + '-' + GFX_Laye + ' UPDATE 1 "' + DataStr + '"\r\n');
+          global.CCGSockets[this.getSockIndex(data.playserver)].write('CG ' + GFX_Chan + '-' + GFX_Laye + ' UPDATE 1 "' + amcpString(DataStr) + '"\r\n');
           break;
 
         case 'STOP':
@@ -161,9 +169,7 @@ module.exports = {
           break;
 
         case 'INVOKE':
-            // AMCP string escaping: backslashes first, then quotes.
-            InvFunct = InvFunct.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
-            global.CCGSockets[this.getSockIndex(data.playserver)].write('CG ' + GFX_Chan + '-' + GFX_Laye + ' INVOKE 1 \"' + InvFunct + '\"\r\n');
+            global.CCGSockets[this.getSockIndex(data.playserver)].write('CG ' + GFX_Chan + '-' + GFX_Laye + ' INVOKE 1 "' + amcpString(InvFunct) + '"\r\n');
             break;
 
         default:
@@ -255,6 +261,23 @@ module.exports = {
   }
 
 } // end of exports PlayoutCCG.<functionName>
+
+
+// Escapes a string for use inside a double-quoted AMCP parameter: CasparCG
+// reads \\ as \, \" as " and \n as a line break. A command is one line, so
+// line breaks (CRLF, CR or LF) are always sent as \n.
+function amcpString(str) {
+  return String(str).replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\r\n|\r|\n/g, '\\n');
+}
+
+// Escapes a string for an XML attribute value. Line breaks and tabs are
+// character references: an XML parser turns them into spaces otherwise.
+function xmlAttribute(str) {
+  return String(str)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&apos;')
+    .replace(/\r/g, '&#13;').replace(/\n/g, '&#10;').replace(/\t/g, '&#9;');
+}
 
 
 function getCCGTemplateFilepath(fileRef) {
