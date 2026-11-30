@@ -25,8 +25,11 @@ describe('Companion actions with an open controller', () => {
     gc = await openController(spx.baseUrl, 'MyFirstProject', 'MyFirstRundown');
   });
   after(async () => {
-    await gc?.close();
-    await spx?.stop();
+    try {
+      await gc?.close(); // throws on page errors
+    } finally {
+      await spx?.stop();
+    }
   });
 
   const template = (itemID) => {
