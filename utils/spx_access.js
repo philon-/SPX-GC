@@ -182,14 +182,24 @@ function requireApiAccess(req, res, next) {
 
 // --- Socket.IO -----------------------------------------------------------------
 
+// May this socket stay connected? The same rule as refuseCrossSite: a page
+// from another site (other host or port, file://, sandboxed frame) must not
+// receive the broadcasts (rundown contents, controller commands) or send
+// messages, unless its origin is allowed in config. Same-origin pages
+// (controller, renderers, templates served by SPX) and non-browser clients
+// (no Origin) connect with or without a login session: renderers in OBS or
+// CasparCG have none.
+function maySocketConnect(socket) {
+  const req = socket.request;
+  return !isCrossSite(req) || crossSiteAllowedByConfig() || isOriginAllowed(header(req, 'origin'));
+}
+
 // May this socket send messages that are relayed to every renderer and
 // controller (SPXWebRendererMessage)? Renderers execute what they get, so
-// with login on this needs a logged-in session; with login off, a socket
-// opened by a page from another site is refused.
+// with login on this needs a logged-in session.
 function mayRelayFromSocket(socket) {
-  const req = socket.request;
-  if (isAuthEnabled()) return hasLoginSession(req);
-  return !isCrossSite(req) || crossSiteAllowedByConfig() || isOriginAllowed(header(req, 'origin'));
+  if (isAuthEnabled()) return hasLoginSession(socket.request);
+  return maySocketConnect(socket);
 }
 
 // --- Misc ------------------------------------------------------------------------
@@ -227,6 +237,7 @@ module.exports = {
   corsPolicy,
   requireUiAccess,
   requireApiAccess,
+  maySocketConnect,
   mayRelayFromSocket,
   isCrossSite,
   isApiKeyValid,

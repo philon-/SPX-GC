@@ -923,6 +923,15 @@ io.engine.use(sessionMiddleware); // socket.request.session, see access.mayRelay
 var clients = {}
 
 io.sockets.on('connection', function (socket) {
+  if (!access.maySocketConnect(socket)) {
+    // Disconnected before any broadcast can reach it or any handler is
+    // registered. Not refused at the handshake: a refused handshake makes
+    // the browser client retry forever, a server disconnect stops it.
+    logger.warn('Refused socket ' + socket.id + ' opened by another site (origin ' + socket.request.headers.origin +
+      '). Add the origin to config.general.allowedOrigins to allow it.');
+    socket.disconnect(true);
+    return;
+  }
   logger.verbose('*** Socket connection (' + socket.id + ") Connections: " + io.engine.clientsCount);
   clients[socket.id] = socket;
   notifyMultipleControllers(); // on Connection
