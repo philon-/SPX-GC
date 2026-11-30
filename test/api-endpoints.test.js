@@ -42,7 +42,7 @@ describe('API v1 endpoint details', () => {
     });
   }
 
-  it('rundown/load refuses a path with extra parts after Project/Rundown', { todo: 'rundown/load (routes-api-v1.js) ignores parts after the second "/": MyFirstProject/MyFirstRundown/extra answers 200 and sends RundownLoad with that file' }, async () => {
+  it('rundown/load refuses a path with extra parts after Project/Rundown', async () => {
     const rec = spx.listener.record('SPXMessage2Controller');
     const res = await fetch(`${spx.baseUrl}/api/v1/rundown/load?file=MyFirstProject/MyFirstRundown/extra`);
     assert.ok(res.status >= 400 && res.status < 500, `status ${res.status}`);

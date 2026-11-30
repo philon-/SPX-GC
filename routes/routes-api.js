@@ -331,8 +331,10 @@ router.post('/exportCSVfile', ui, async (req, res) => {
         CSVdata += '\r\n'
         let itemData = '# ID:auto;'
         item.DataFields.forEach((field,findex) => {
-          if (field.field && field.field!='' && field.value) {
-            let dataToSave = field.value.replace(/\n/g,'<BR>') || ''; // replace all newlines with <BR>
+          // One value per field, like the header rows above: an empty value
+          // must keep its place, or later values shift into other fields.
+          if (field.field && field.field!='') {
+            let dataToSave = String(field.value || '').replace(/\n/g,'<BR>'); // replace all newlines with <BR>
             itemData += dataToSave + ";";
           }
         });
