@@ -354,6 +354,9 @@ router.post('/show/:foldername/config/removeTemplate', spxAuth.CheckLogin, async
 	let TemplateIdx = req.body.TemplIndex || 0;
 	let ProfileFile = path.join(config.general.dataroot, showFolder, 'profile.json');
 	let profileData = await GetJsonData(ProfileFile);
+	if (!profileData || !profileData.templates || !profileData.templates[TemplateIdx]) {
+		return res.status(400).send('No template at index ' + TemplateIdx + '.');
+	}
 	let templateRef = profileData.templates[TemplateIdx].relpath;
 	profileData.templates.splice(TemplateIdx, 1);
 
@@ -372,7 +375,7 @@ router.post('/show/:foldername/config/removeTemplate', spxAuth.CheckLogin, async
 		res.redirect('/show/' + showFolder + '/config')
 	} catch (error) {
 		logger.error('removeTemplate Error while saving file: ' + error);
-		// console.log('removeTemplate Error while saving file: ', error);
+		res.status(500).send('Could not save the project: ' + error);
 	}; //file written
 }); // removeTemplate end
 
@@ -383,6 +386,9 @@ router.post('/show/:foldername/config/removeExtra', spxAuth.CheckLogin, async (r
 	let ExtraIndex = req.body.ExtraIndex || 0;
 	let ProfileFile = path.join(config.general.dataroot, showFolder, 'profile.json');
 	let profileData = await GetJsonData(ProfileFile);
+	if (!profileData || !profileData.showExtras || !profileData.showExtras.CustomControls) {
+		return res.status(404).send('Project or extra not found.');
+	}
 	profileData.showExtras.CustomControls.splice(ExtraIndex, 1);
 	// spx.talk('Remving extra.');
 	try {
@@ -390,6 +396,7 @@ router.post('/show/:foldername/config/removeExtra', spxAuth.CheckLogin, async (r
 		res.redirect('/show/' + showFolder + '/config')
 	} catch (error) {
 		logger.error('removeExtra Error while saving file: ' + error);
+		res.status(500).send('Could not save the project: ' + error);
 	}; //file written
 }); // removeExtra end
 
@@ -402,6 +409,9 @@ router.post('/show/:foldername/config/saveExtra', spxAuth.CheckLogin, async (req
 	let ExtraIndex = req.body.ExtraIndex || 0;
 	let ProfileFile = path.join(config.general.dataroot, showFolder, 'profile.json');
 	let profileData = await GetJsonData(ProfileFile);
+	if (!profileData || !profileData.showExtras || !profileData.showExtras.CustomControls || !req.body.extraData) {
+		return res.status(404).send('Project or extra not found.');
+	}
 	profileData.showExtras.CustomControls[ExtraIndex] = req.body.extraData; // replace an item in array
 
 	if (req.body.newTXT && req.body.newVAL) {
@@ -417,16 +427,10 @@ router.post('/show/:foldername/config/saveExtra', spxAuth.CheckLogin, async (req
 		}
 	}
 
-	// check if some needs to be removed
-	let KillItems = []; // a list of items to delete from server array
+	// remove options whose text or value was emptied
 	if (profileData.showExtras.CustomControls[ExtraIndex].items) {
-		profileData.showExtras.CustomControls[ExtraIndex].items.forEach((element, i) => {
-			if (element.text == "" || element.value == "") {
-				KillItems.push(i);
-			}
-		});
-		KillItems.forEach((item) => {
-			profileData.showExtras.CustomControls[ExtraIndex].items.splice(item, 1);
+		profileData.showExtras.CustomControls[ExtraIndex].items = profileData.showExtras.CustomControls[ExtraIndex].items.filter((element) => {
+			return !(element.text == "" || element.value == "");
 		});
 	}
 
@@ -436,6 +440,7 @@ router.post('/show/:foldername/config/saveExtra', spxAuth.CheckLogin, async (req
 		res.redirect('/show/' + showFolder + '/config')
 	} catch (error) {
 		logger.error('saveExtra Error while saving file: ' + error);
+		res.status(500).send('Could not save the project: ' + error);
 	}; //file written
 }); // saveExtra end
 
@@ -507,16 +512,16 @@ router.post('/show/:foldername/config/saveGeneralSettings', spxAuth.CheckLogin, 
 	profileData.general = {};
 	profileData.general.background = req.body.background;
 
-	io.emit('SPXMessage2Client', {
-		spxcmd: 'setRendererBackgroundImage',
-		background: req.body.background
-	});
-
 	try {
 		await spx.writeFile(ProfileFile, profileData);
+		io.emit('SPXMessage2Client', {
+			spxcmd: 'setRendererBackgroundImage',
+			background: req.body.background
+		});
 		res.redirect('/show/' + showFolder + '/config')
 	} catch (error) {
 		logger.error('saveGeneralSettings Error while saving file: ' + error);
+		res.status(500).send('Could not save the project: ' + error);
 	}; //file written
 }); // saveGeneralSettings end
 
