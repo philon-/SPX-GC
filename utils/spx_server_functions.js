@@ -167,14 +167,20 @@ module.exports = {
 
 
   duplicateFile: function (fileRefe, suffix) {
-    // Copies <name><ext> to <name><suffix><ext>. Resolves with the copy's
-    // path, rejects on error.
+    // Copies <name><ext> to <name><suffix><ext> (or <name><suffix> (1)<ext>
+    // etc. when that exists). Resolves with the copy's path, rejects on error.
     return new Promise((resolve, reject) => {
       let fldrname = path.dirname(fileRefe);
       let extename = path.extname(fileRefe);
       let basename = path.basename(fileRefe, extename);
       let copyfile =  path.normalize(path.join(fldrname, basename + suffix + extename));
-      fs.copyFile(fileRefe, copyfile, (err) => {
+      // An earlier copy is kept: add a counter, as renameRundown does.
+      let counter = 1;
+      while (fs.existsSync(copyfile)) {
+        copyfile = path.normalize(path.join(fldrname, basename + suffix + ' (' + counter + ')' + extename));
+        counter++;
+      }
+      fs.copyFile(fileRefe, copyfile, fs.constants.COPYFILE_EXCL, (err) => {
         if (err) {
           logger.error('spx.duplicateFile - Error while duplicating: ' + fileRefe + ': ' + err);
           return reject(err);
@@ -843,6 +849,9 @@ module.exports = {
         let fldrname = path.dirname(orgfile);
         let extename = path.extname(orgfile);
         let newFilePath = path.join(fldrname, newname + extename);
+        if (path.normalize(newFilePath) === path.normalize(orgfile)) {
+          return resolve(orgfile); // same name: nothing to do
+        }
         // Helper variables for possible renaming if file exists
         let finalNewName = newname;
         let counter = 1;

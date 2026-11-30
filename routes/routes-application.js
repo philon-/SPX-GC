@@ -688,6 +688,9 @@ router.post('/shows/', spxAuth.CheckLogin, async (req, res) => {
 
 router.post('/show/:foldername', spxAuth.CheckLogin, async (req, res) => {
 	// add a new json file and open it for editing
+	if (!isPlainName(req.body.filebasename)) {
+		return res.status(400).send('Invalid rundown name.');
+	}
 	let datafile = path.join(config.general.dataroot + '/' + req.params.foldername + '/data/' + req.body.filebasename) + '.json';
 	logger.verbose('Creating file', datafile);
 
@@ -707,26 +710,29 @@ router.post('/show/:foldername', spxAuth.CheckLogin, async (req, res) => {
 			res.redirect('/gc/' + req.params.foldername + '/' + req.body.filebasename);
 		} catch (error) {
 			logger.error('Error while creating file: ' + error);
+			res.status(500).send('Could not create the rundown: ' + error);
 		}; //file written
 	}
 }); // post /show/:foldername end
 
 
 router.delete('/show/:folder/:file', spxAuth.CheckLogin, async (req, res) => {
-	res.send("would delete file " + req.params.folder + "/data/" + req.params.file + ".json");
 	let datatemp = path.join(config.general.dataroot, req.params.folder, "data", req.params.file) + '.json';
 	let datafile = path.normalize(datatemp);
-	fs.unlink(datafile, function (err) {
-		if (err) {
-			logger.error('Error while deleting ' + datafile + ': ' + err)
-			// res.send(err);
-		}
-		else {
-			logger.verbose('Deleted file: ' + datafile);
+	// Answers once the file is gone (the client reloads the list in 500ms).
+	try {
+		// Under the file's lock, so a playout in progress cannot write it back.
+		await rundownStore.withLock(datafile, async () => {
+			await fs.promises.unlink(datafile);
 			rundownStore.remove(datafile);
-			// client will reload in 500ms
-		}
-	});
+		});
+	} catch (err) {
+		logger.error('Error while deleting ' + datafile + ': ' + err)
+		if (err.code === 'ENOENT') return res.status(404).send('Rundown not found.');
+		return res.status(500).send('Could not delete the rundown: ' + err);
+	}
+	logger.verbose('Deleted file: ' + datafile);
+	res.send('Deleted file ' + req.params.folder + '/data/' + req.params.file + '.json');
 }); // delete /show/:folder/:file end
 
 
@@ -1354,10 +1360,15 @@ router.post('/gc/renameRundown', spxAuth.CheckLogin, async (req, res) => {
 	let foldnam = req.body.foldnam;
 	let orgname = req.body.orgname;
 	let newname = req.body.newname;
+	if (!isPlainName(newname)) {
+		return res.status(400).send('Invalid new name.');
+	}
 	let fileref = path.normalize(path.join(config.general.dataroot, foldnam, 'data', orgname));
 	try {
-		await spx.renameRundown(fileref, newname);
-		rundownStore.remove(fileref);
+		await rundownStore.withLock(fileref, async () => {
+			await spx.renameRundown(fileref, newname);
+			rundownStore.remove(fileref);
+		});
 		res.status(200).send('Item renamed.'); // ok 200 AJAX RESPONSE
 	} catch (error) {
 		let errmsg = 'Server error in /gc/renameRundown [' + error + ']';
