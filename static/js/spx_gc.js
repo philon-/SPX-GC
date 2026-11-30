@@ -914,7 +914,7 @@ async function revealItemTiming(button) {
     var newValue = prompt("You can change timing here. Use 'manual', 'none' or millisecond values (1000=1s):", curValue);
     if (newValue != null && newValue != curValue) {
         let file = document.getElementById('datafile').value;
-        let URL  = `/api/v1/changeItemData?rundownfile=${file}&ID=${ID}&key=out&newValue=${newValue}`
+        let URL  = '/api/v1/changeItemData?' + new URLSearchParams({ rundownfile: file, ID: ID, key: 'out', newValue: newValue })
         axios.get(URL)
         .then(function (response) {
             showMessageSlider('Item out mode changed to ' + newValue)
@@ -936,7 +936,7 @@ async function revealItemLayer(button) {
         let wasOverLimit = newValue > 5;
         newValue = Math.min(newValue, 5); // enforce max limit of 5
         let file = document.getElementById('datafile').value;
-        let URL  = `/api/v1/changeItemData?rundownfile=${file}&ID=${ID}&key=webplayout&newValue=${newValue}`
+        let URL  = '/api/v1/changeItemData?' + new URLSearchParams({ rundownfile: file, ID: ID, key: 'webplayout', newValue: newValue })
         axios.get(URL)
         .then(function (response) {
             if (wasOverLimit) {
@@ -1939,7 +1939,7 @@ async function revealItemTiming(button) {
     var newValue = prompt("You can change timing here. Use 'manual', 'none' or millisecond values (1000=1s):", curValue);
     if (newValue != null && newValue != curValue) {
         let file = document.getElementById('datafile').value;
-        let URL  = `/api/v1/changeItemData?rundownfile=${file}&ID=${ID}&key=out&newValue=${newValue}`
+        let URL  = '/api/v1/changeItemData?' + new URLSearchParams({ rundownfile: file, ID: ID, key: 'out', newValue: newValue })
         axios.get(URL)
         .then(function (response) {
             showMessageSlider('Item out mode changed to ' + newValue)
