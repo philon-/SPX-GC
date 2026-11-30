@@ -171,7 +171,12 @@ socket.on('SPXMessage2Controller', function (data) {
             break;
 
         case 'RundownFocusByID':
-            focusRow(getElementByEpoch(data.itemID))
+            el = getElementByEpoch(data.itemID);
+            if (el) {
+                focusRow(el)
+            } else {
+                console.warn('RundownFocusByID: Element not found', data.itemID);
+            }
             break;
 
         case 'RundownStopAll':
