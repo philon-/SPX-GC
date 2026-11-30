@@ -61,7 +61,8 @@ describe('CSV export file name', () => {
       });
       assert.equal(res.status, 200);
       const file = (await res.text()).replace('Generated file ', '');
-      assert.equal(path.dirname(file), path.join(spx.dir, 'ASSETS', 'csv'));
+      // Real paths: on macOS the server reports /private/var for /var.
+      assert.equal(fs.realpathSync(path.dirname(file)), fs.realpathSync(path.join(spx.dir, 'ASSETS', 'csv')));
       assert.match(path.basename(file), /^INFO_LEFT_[\d-]+\.csv$/);
       assert.ok(fs.existsSync(file));
     });

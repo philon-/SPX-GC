@@ -1514,6 +1514,20 @@ function templateFileInside(templatePath) {
 	return file;
 }
 
+// "/pack/template.html": the template's path relative to ASSETS/templates,
+// as the renderers load it. Compared by name first, then by real path, so a
+// folder reached under another name (macOS /var -> /private/var, a symlink,
+// Windows drive letter case) still gives the right path.
+function templateRelpath(templatePath) {
+	const root = path.resolve(spx.getStartUpFolder(), 'ASSETS', 'templates');
+	const file = path.resolve(templatePath);
+	let rel = path.relative(root, file);
+	if (rel.startsWith('..') || path.isAbsolute(rel)) {
+		rel = path.relative(fs.realpathSync(root), fs.realpathSync(file));
+	}
+	return '/' + rel.split(path.sep).join('/');
+}
+
 function addOgrafTemplateToProfile(profileData, TemplatePath, showFolder, curFolder, replaceIndex = null) {
 	// console.log("addOgrafTemplateToProfile called with TemplatePath:", TemplatePath);
 	if (replaceIndex) {
@@ -1642,10 +1656,7 @@ function addOgrafTemplateToProfile(profileData, TemplatePath, showFolder, curFol
 		SPXGCTemplateDefinition.DataFields = [emptyData];
 	}
 
-	let absPath = TemplatePath.split("\\").join("/");
-	let templateRootPath = path.join(spx.getStartUpFolder(), 'ASSETS', 'templates');
-	let tmpRoot = templateRootPath.split("\\").join("/");
-	let relpath = absPath.split(tmpRoot)[1];
+	let relpath = templateRelpath(TemplatePath);
 	SPXGCTemplateDefinition.relpath = relpath;
 
 	if (relpath && relpath.match(/\/[^\/]+\.ograf\.json$/)) {
@@ -1728,10 +1739,7 @@ function addTemplateToProfile(profileData, TemplatePath, showFolder, curFolder, 
 		SPXGCTemplateDefinition.DataFields = [emptyData];
 	}
 
-	let absPath = TemplatePath.split("\\").join("/");
-	let templateRootPath = path.join(spx.getStartUpFolder(), 'ASSETS', 'templates');
-	let tmpRoot = templateRootPath.split("\\").join("/");
-	SPXGCTemplateDefinition.relpath = absPath.split(tmpRoot)[1];
+	SPXGCTemplateDefinition.relpath = templateRelpath(TemplatePath);
 
 	if (profileData.templates) {
 		if (replaceIndex) {
