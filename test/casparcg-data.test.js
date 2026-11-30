@@ -8,41 +8,9 @@ const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { JSDOM } = require('jsdom');
 const { startServer } = require('./helpers/spx-server');
+const { amcpTokens } = require('./helpers/amcp');
 
 const TEMPLATE = '/softpix/html/Template_Pack_1.4.0/INFO_LEFT.html';
-
-// Splits an AMCP command line into parameters as CasparCG does
-// (AMCPProtocolStrategy tokenize): spaces separate parameters outside double
-// quotes; a backslash escapes the next character: \\ -> \, \" -> ", \n ->
-// newline, any other escaped character is dropped.
-function amcpTokens(line) {
-  const tokens = [];
-  let current = '';
-  let quoted = false;
-  let started = false;
-  for (let i = 0; i < line.length; i++) {
-    const c = line[i];
-    if (c === '\\') {
-      const next = line[++i];
-      if (next === '\\' || next === '"') current += next;
-      else if (next === 'n') current += '\n';
-      started = true;
-    } else if (c === '"') {
-      quoted = !quoted;
-      started = true;
-    } else if (c === ' ' && !quoted) {
-      if (started) tokens.push(current);
-      current = '';
-      started = false;
-    } else {
-      current += c;
-      started = true;
-    }
-  }
-  assert.equal(quoted, false, 'unterminated quoted parameter in ' + JSON.stringify(line));
-  if (started) tokens.push(current);
-  return tokens;
-}
 
 // Field values as CasparCG hands them to the template, from XML template data.
 function xmlFields(xml) {

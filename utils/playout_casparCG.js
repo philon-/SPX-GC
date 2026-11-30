@@ -188,46 +188,56 @@ module.exports = {
 
   VideoPlayerController: function (data) {
     // We get data object which has
-    // - data.command (ADD | STOP | UPDATE)
-      
+    // - data.command (play | stop | fadeout)
+    // returns ..... null when the command was sent, otherwise
+    //               { status, message } (nothing is sent)
+
      // handle video commands
-    console.log('Handling VIDEO PLAYOUT', data);
     let GFX_Serv = data.playserver;
     let GFX_Chan = data.playchannel;
     let GFX_Laye = data.playlayer;
-    let GFX_File = data.relpath;
     let GFX_CCGf = data.relpathCCG;
-    let GFX_OPTS = data.playoptions;
+    let GFX_OPTS = data.playoptions || '';
 
     logger.info("VideoPlayerController / CasparCG: " + GFX_Serv + ", " + GFX_Chan + ", " + GFX_Laye + ", Videofile " + GFX_CCGf);
     logger.debug('CasparCG VideoPlayerController ' + JSON.stringify(data,null,4));
 
-    try {
-      switch (data.command) {
-        case 'play':
-          logger.verbose('Playing VIDEO / ' + GFX_CCGf);
-          global.CCGSockets[this.getSockIndex(GFX_Serv)].write('PLAY ' + GFX_Chan + '-' + GFX_Laye + ' ' + GFX_CCGf + ' ' + GFX_OPTS + ' \r\n');
-          break;
-
-        case 'stop':
-          logger.verbose('Stopping VIDEO / ' + GFX_CCGf);
-          global.CCGSockets[this.getSockIndex(GFX_Serv)].write('STOP ' + GFX_Chan + '-' + GFX_Laye + '\r\n');
-          break;
-
-        case 'fadeout':
-          logger.verbose('Fadeout VIDEO / ' + GFX_CCGf);
-          // PLAY 1-10 CLEAR MIX 50
-          global.CCGSockets[this.getSockIndex(GFX_Serv)].write('PLAY ' + GFX_Chan + '-' + GFX_Laye + ' EMPTY MIX 13\r\n');
-          break;
-
-        default:
-          logger.warn('CCG/controlvideo - Unknown command: ' + data.command);
-      }
-      // res.sendStatus(200);
-    } catch (error) {
-      logger.error('ERROR in VideoPlayerController: ' + error)
-      // res.sendStatus(500);
+    // Request fields go into one AMCP command line: channel and layer must
+    // be numbers, the file is sent as a quoted string, and the play options
+    // (AMCP parameters such as LOOP MIX 25) must not break the line.
+    let CCGSERVER = this.getServerSocket(GFX_Serv);
+    if (!CCGSERVER) {
+      return { status: 404, message: 'CasparCG server [' + GFX_Serv + '] is not configured.' };
     }
+    if (!/^\d+$/.test(String(GFX_Chan)) || !/^\d+$/.test(String(GFX_Laye))) {
+      return { status: 400, message: 'playchannel and playlayer must be numbers.' };
+    }
+    if (/[\r\n]/.test(String(GFX_OPTS))) {
+      return { status: 400, message: 'playoptions must not contain line breaks.' };
+    }
+
+    switch (data.command) {
+      case 'play':
+        logger.verbose('Playing VIDEO / ' + GFX_CCGf);
+        CCGSERVER.write(('PLAY ' + GFX_Chan + '-' + GFX_Laye + ' "' + amcpString(GFX_CCGf || '') + '" ' + GFX_OPTS).trim() + '\r\n');
+        break;
+
+      case 'stop':
+        logger.verbose('Stopping VIDEO / ' + GFX_CCGf);
+        CCGSERVER.write('STOP ' + GFX_Chan + '-' + GFX_Laye + '\r\n');
+        break;
+
+      case 'fadeout':
+        logger.verbose('Fadeout VIDEO / ' + GFX_CCGf);
+        // PLAY 1-10 CLEAR MIX 50
+        CCGSERVER.write('PLAY ' + GFX_Chan + '-' + GFX_Laye + ' EMPTY MIX 13\r\n');
+        break;
+
+      default:
+        logger.warn('CCG/controlvideo - Unknown command: ' + data.command);
+        return { status: 400, message: 'Unknown command [' + data.command + '].' };
+    }
+    return null;
   }, // end video player
 
 

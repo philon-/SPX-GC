@@ -1270,7 +1270,11 @@ router.post('/gc/controlvideo', spxAuth.CheckLogin, async (req, res) => {
 	try {
 		// handle video commands
 		logger.debug('Forwarding command to PlayoutCCG.VideoPlayerController');
-		PlayoutCCG.VideoPlayerController(req.body);
+		const refused = PlayoutCCG.VideoPlayerController(req.body);
+		if (refused) {
+			logger.warn('/gc/controlvideo: ' + refused.message);
+			return res.status(refused.status).send(refused.message);
+		}
 		res.status(200).send('All ok'); // ok 200 AJAX RESPONSE
 	} catch (error) {
 		logger.error('Server error in /gc/controlvideo. Server up? ' + error)
