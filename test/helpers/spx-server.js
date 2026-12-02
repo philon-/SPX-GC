@@ -12,6 +12,7 @@ const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
 const { io } = require('socket.io-client');
+const { request } = require('./http');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const RUNTIME_FOLDERS = ['ASSETS', 'DATAROOT', 'locales'];
@@ -113,7 +114,7 @@ class FakeCasparCG {
   // keeps listening.
   async resetConnections() {
     for (const s of this.sockets) s.resetAndDestroy();
-    while (this.sockets.size > 0) await new Promise((r) => setTimeout(r, 20));
+    while (this.sockets.size > 0) await sleep(20);
   }
 
   listen() {
@@ -129,7 +130,7 @@ class FakeCasparCG {
     const deadline = Date.now() + timeoutMs;
     while (this.sockets.size === 0) {
       if (Date.now() > deadline) throw new Error('SPX did not connect to the fake CasparCG server');
-      await new Promise((r) => setTimeout(r, 50));
+      await sleep(50);
     }
   }
 
@@ -162,7 +163,7 @@ class FakeCasparCG {
   // Drops SPX's connections but keeps listening (like a CasparCG restart).
   async dropConnections() {
     for (const s of this.sockets) s.destroy();
-    while (this.sockets.size > 0) await new Promise((r) => setTimeout(r, 20));
+    while (this.sockets.size > 0) await sleep(20);
   }
 
   close() {
@@ -193,7 +194,7 @@ class SocketListener {
   // controller page sends 'SPX_CONTROLLER'.
   async identify(name) {
     this.socket.emit('SPXMessage2Server', { spxcmd: 'identifyClient', name });
-    await new Promise((r) => setTimeout(r, 200)); // let the server process it
+    await sleep(200); // let the server process it
   }
 
   _receive(event, data) {
@@ -238,7 +239,7 @@ class SocketListener {
     return {
       messages,
       after: async (ms) => {
-        await new Promise((r) => setTimeout(r, ms));
+        await sleep(ms);
         return messages();
       },
     };
@@ -297,6 +298,12 @@ async function startServer({ general = {}, casparcg = false } = {}) {
   }
   const baseUrl = `http://127.0.0.1:${port}`;
 
+  // Files of this server's dataroot (the default one, DATAROOT).
+  const configFile = path.join(dir, 'config.json');
+  const dataFolder = (project) => path.join(dir, 'DATAROOT', project, 'data');
+  const rundownFile = (project, rundown) => path.join(dataFolder(project), `${rundown}.json`);
+  const profileFile = (project) => path.join(dir, 'DATAROOT', project, 'profile.json');
+
   const listener = new SocketListener(baseUrl);
   const stop = async () => {
     listener.close();
@@ -323,9 +330,15 @@ async function startServer({ general = {}, casparcg = false } = {}) {
     listener,
     casparcg: fakeCasparCG,
     output: () => output,
-    readRundown(project, rundown) {
-      return JSON.parse(fs.readFileSync(path.join(dir, 'DATAROOT', project, 'data', `${rundown}.json`), 'utf8'));
-    },
+    configFile,
+    dataFolder,
+    rundownFile,
+    profileFile,
+    readConfig: () => readJson(configFile),
+    readRundown: (project, rundown) => readJson(rundownFile(project, rundown)),
+    readProfile: (project) => readJson(profileFile(project)),
+    // The rundown open in the controller, as the server holds it in memory.
+    openRundown: async () => (await request(`${baseUrl}/api/v1/rundown/get`)).json(),
     stop,
   };
 }
@@ -341,10 +354,14 @@ async function waitUntilServing(child, url, id) {
     } catch (e) {
       // not listening yet
     }
-    await new Promise((r) => setTimeout(r, 200));
+    await sleep(200);
   }
   return false;
 }
+
+const readJson = (file) => JSON.parse(fs.readFileSync(file, 'utf8'));
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // Resolves once check() returns a truthy value (which it resolves with),
 // polling every 25 ms; rejects with `what` after timeoutMs.
@@ -359,8 +376,8 @@ async function waitFor(check, what = 'condition', timeoutMs = 5000) {
     const value = await check();
     if (value) return value;
     if (Date.now() > deadline) throw new Error(`Timed out after ${timeoutMs} ms waiting for ${what}`);
-    await new Promise((r) => setTimeout(r, 25));
+    await sleep(25);
   }
 }
 
-module.exports = { startServer, waitFor };
+module.exports = { startServer, waitFor, sleep };

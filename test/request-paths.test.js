@@ -6,6 +6,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { startServer } = require('./helpers/spx-server');
+const { post } = require('./helpers/http');
 
 describe('/api/v1/rundown/load', () => {
   let spx;
@@ -53,12 +54,8 @@ describe('CSV export file name', () => {
       const rundown = spx.readRundown('MyFirstProject', 'MyFirstRundown');
       const item = { ...rundown.templates[0], relpath, itemID: '1' };
       const name = 'AuthCsv' + Date.now();
-      fs.writeFileSync(path.join(spx.dir, 'DATAROOT', 'MyFirstProject', 'data', name + '.json'), JSON.stringify({ templates: [item] }));
-      const res = await fetch(`${spx.baseUrl}/api/exportCSVfile`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ foldername: 'MyFirstProject', datafile: name, itemID: '1' }),
-      });
+      fs.writeFileSync(spx.rundownFile('MyFirstProject', name), JSON.stringify({ templates: [item] }));
+      const res = await post(`${spx.baseUrl}/api/exportCSVfile`, { foldername: 'MyFirstProject', datafile: name, itemID: '1' });
       assert.equal(res.status, 200);
       const file = (await res.text()).replace('Generated file ', '');
       // Real paths: on macOS the server reports /private/var for /var.

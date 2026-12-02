@@ -7,8 +7,9 @@
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { JSDOM } = require('jsdom');
-const { startServer } = require('./helpers/spx-server');
+const { startServer, sleep } = require('./helpers/spx-server');
 const { amcpTokens } = require('./helpers/amcp');
+const { post } = require('./helpers/http');
 
 const TEMPLATE = '/softpix/html/Template_Pack_1.4.0/INFO_LEFT.html';
 
@@ -45,11 +46,7 @@ describe('CasparCG template data', () => {
   });
 
   const playout = (body) =>
-    fetch(`${spx.baseUrl}/gc/playout`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ prepopulated: 'true', playserver: 'OVERLAY', playchannel: '1', webplayout: '-', relpath: TEMPLATE, ...body }),
-    });
+    post(`${spx.baseUrl}/gc/playout`, { prepopulated: 'true', playserver: 'OVERLAY', playchannel: '1', webplayout: '-', relpath: TEMPLATE, ...body });
 
   // Sends the playout and resolves with the CasparCG command lines it
   // produced: everything received from the first line starting with
@@ -60,7 +57,7 @@ describe('CasparCG template data', () => {
     const res = await playout(body);
     assert.equal(res.status, 200, await res.text());
     await first;
-    await new Promise((r) => setTimeout(r, 300));
+    await sleep(300);
     return spx.casparcg.commands.slice(start);
   };
 
@@ -116,7 +113,7 @@ describe('CasparCG template data', () => {
     const start = spx.casparcg.commands.length;
     const res = await playout({ command: 'update', playlayer: '16\r\nCLEAR 1', fields: FIELDS });
     assert.equal(res.status, 200); // CasparCG is skipped, as for an unknown server
-    await new Promise((r) => setTimeout(r, 300));
+    await sleep(300);
     assert.deepEqual(spx.casparcg.commands.slice(start), []);
     // Still playing out afterwards.
     oneLine(await linesOf({ command: 'update', playlayer: '16', fields: FIELDS }, 'CG 1-16 UPDATE'));

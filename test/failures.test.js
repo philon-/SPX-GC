@@ -6,13 +6,12 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { startServer } = require('./helpers/spx-server');
+const { post } = require('./helpers/http');
+const { itemById } = require('./helpers/rundown');
 
 const PROJECT = 'MyFirstProject';
 const RUNDOWN = 'MyFirstRundown';
 const ITEM = '1773083297691';
-
-const post = (url, body) =>
-  fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
 describe('Failed rundown writes', () => {
   let spx;
@@ -20,7 +19,7 @@ describe('Failed rundown writes', () => {
   let file;
   before(async () => {
     spx = await startServer();
-    dataDir = path.join(spx.dir, 'DATAROOT', PROJECT, 'data');
+    dataDir = spx.dataFolder(PROJECT);
     file = path.join(dataDir, RUNDOWN + '.json');
     // Opened in the controller, so the save works on the in-memory copy and
     // only the write to disk fails.
@@ -52,7 +51,7 @@ describe('Failed rundown writes', () => {
   it('do not block later writes to the same rundown', async () => {
     const res = await save('saved later');
     assert.equal(res.status, 200);
-    const field = spx.readRundown(PROJECT, RUNDOWN).templates.find((t) => t.itemID === ITEM).DataFields.find((f) => f.field === 'f0');
+    const field = itemById(spx.readRundown(PROJECT, RUNDOWN), ITEM).DataFields.find((f) => f.field === 'f0');
     assert.equal(field.value, 'saved later');
   });
 });
@@ -61,7 +60,7 @@ describe('Playout of a missing template', () => {
   it('is refused before anything goes on air', async () => {
     const spx = await startServer();
     try {
-      const file = path.join(spx.dir, 'DATAROOT', PROJECT, 'data', RUNDOWN + '.json');
+      const file = spx.rundownFile(PROJECT, RUNDOWN);
       const changed = await fetch(
         `${spx.baseUrl}/api/v1/changeItemData?rundownfile=${encodeURIComponent(file)}&ID=${ITEM}&key=relpath&newValue=/missing/template.html`
       );
@@ -85,7 +84,7 @@ describe('Saving the app config', () => {
   it('removes every CasparCG server row with missing data (and only those)', async () => {
     const spx = await startServer();
     try {
-      const config = JSON.parse(fs.readFileSync(path.join(spx.dir, 'config.json'), 'utf8'));
+      const config = spx.readConfig();
       config.casparcg.servers = [
         { name: '', host: '', port: '' },
         { name: 'NOHOST', host: '', port: '5250' },
@@ -96,7 +95,7 @@ describe('Saving the app config', () => {
       ];
       const res = await post(`${spx.baseUrl}/config`, config);
       assert.equal(res.status, 200);
-      const saved = JSON.parse(fs.readFileSync(path.join(spx.dir, 'config.json'), 'utf8'));
+      const saved = spx.readConfig();
       assert.deepEqual(saved.casparcg.servers, [{ name: 'KEEP', host: '127.0.0.1', port: '1' }]);
     } finally {
       await spx.stop();
@@ -116,7 +115,7 @@ describe('CasparCG connection', () => {
   it('reconnects after CasparCG drops the connection, and playout works again', async () => {
     await spx.casparcg.dropConnections();
     await spx.casparcg.connected(10000);
-    const file = path.join(spx.dir, 'DATAROOT', PROJECT, 'data', RUNDOWN + '.json');
+    const file = spx.rundownFile(PROJECT, RUNDOWN);
     const cmd = spx.casparcg.next((line) => line.startsWith('CG '));
     const res = await post(`${spx.baseUrl}/gc/playout`, { datafile: file, epoch: ITEM, command: 'play' });
     assert.equal(res.status, 200);

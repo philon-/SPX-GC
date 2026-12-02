@@ -9,15 +9,13 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
-const { startServer, waitFor } = require('./helpers/spx-server');
+const { startServer, waitFor, sleep } = require('./helpers/spx-server');
+const { post } = require('./helpers/http');
 
 const PROJECT = 'MyFirstProject';
 const RUNDOWN = 'MyFirstRundown';
 const ITEMS = ['1773083297691', '1773083297693']; // INFO_LEFT 1-4, NAME_LEFT 1-3
 const CHANNELS = ['CLEAR 1', 'CLEAR 2', 'CLEAR 3', 'CLEAR 4', 'CLEAR 5', 'CLEAR 6', 'CLEAR 7', 'CLEAR 8'];
-
-const post = (url, body) =>
-  fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
 // Resolves with the CasparCG command lines received from now until `last`
 // arrives.
@@ -48,7 +46,7 @@ const getWithBody = (url, body) =>
 // The CasparCG lines received during `ms` from now.
 const ccgCommandsDuring = async (spx, ms) => {
   const start = spx.casparcg.commands.length;
-  await new Promise((r) => setTimeout(r, ms));
+  await sleep(ms);
   return spx.casparcg.commands.slice(start);
 };
 
@@ -91,7 +89,7 @@ describe('GET /api/v1/panic', () => {
   it('works while the config lists a server SPX has no connection to yet', async () => {
     // Servers added to the config are connected at the next start, but
     // /CCG/disable reloads the config into memory right away.
-    const configFile = path.join(spx.dir, 'config.json');
+    const configFile = spx.configFile;
     const config = JSON.parse(fs.readFileSync(configFile, 'utf8'));
     config.casparcg.servers.push({ name: 'ADDED', host: '127.0.0.1', port: 1 });
     fs.writeFileSync(configFile, JSON.stringify(config, null, 2));
@@ -127,7 +125,7 @@ describe('POST /gc/clearPlayouts', () => {
   let file;
   before(async () => {
     spx = await startServer({ casparcg: true });
-    file = path.join(spx.dir, 'DATAROOT', PROJECT, 'data', RUNDOWN + '.json');
+    file = spx.rundownFile(PROJECT, RUNDOWN);
     // Open in a controller, so the rundown is in memory and "open".
     assert.equal((await fetch(`${spx.baseUrl}/gc/${PROJECT}/${RUNDOWN}`)).status, 200);
   });
@@ -136,7 +134,7 @@ describe('POST /gc/clearPlayouts', () => {
   });
 
   const memoryOnair = async () => {
-    const rundown = await (await fetch(`${spx.baseUrl}/api/v1/rundown/get`)).json();
+    const rundown = await spx.openRundown();
     return rundown.templates.filter((t) => t.onair === 'true').map((t) => t.itemID);
   };
   const fileOnair = () =>

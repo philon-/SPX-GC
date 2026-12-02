@@ -8,25 +8,24 @@ const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { startServer } = require('./helpers/spx-server');
+const { startServer, sleep, waitFor } = require('./helpers/spx-server');
 const { openController } = require('./helpers/controller');
+const { itemById } = require('./helpers/rundown');
+const { post } = require('./helpers/http');
 
 const ITEM = '1773083297691'; // INFO_LEFT on web layer 4 (CasparCG OVERLAY 1-4)
 const TEMPLATE = '/softpix/html/Template_Pack_1.4.0/INFO_LEFT.html';
 const RUNDOWN = 'AutoOut';
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const rundownFile = (spx, rundown = RUNDOWN) => path.join(spx.dir, 'DATAROOT', 'MyFirstProject', 'data', `${rundown}.json`);
-
 // A copy of MyFirstRundown in which ITEM has the given out time.
 function writeRundown(spx, out) {
-  const data = JSON.parse(fs.readFileSync(rundownFile(spx, 'MyFirstRundown'), 'utf8'));
-  data.templates.find((t) => t.itemID === ITEM).out = String(out);
-  fs.writeFileSync(rundownFile(spx), JSON.stringify(data, null, 2));
+  const data = spx.readRundown('MyFirstProject', 'MyFirstRundown');
+  itemById(data, ITEM).out = String(out);
+  fs.writeFileSync(spx.rundownFile('MyFirstProject', RUNDOWN), JSON.stringify(data, null, 2));
 }
 const fileOnair = (spx) => {
   try {
-    return JSON.parse(fs.readFileSync(rundownFile(spx), 'utf8')).templates.find((t) => t.itemID === ITEM).onair;
+    return itemById(spx.readRundown('MyFirstProject', RUNDOWN), ITEM).onair;
   } catch (e) {
     return undefined; // being written
   }
@@ -34,24 +33,9 @@ const fileOnair = (spx) => {
 const control = (spx, command) =>
   fetch(`${spx.baseUrl}/api/v1/controlRundownItemByID?file=MyFirstProject/${RUNDOWN}&item=${ITEM}&command=${command}`);
 const controllerPlayout = (spx, command) =>
-  fetch(`${spx.baseUrl}/gc/playout`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ datafile: rundownFile(spx), epoch: ITEM, command }),
-  });
+  post(`${spx.baseUrl}/gc/playout`, { datafile: spx.rundownFile('MyFirstProject', RUNDOWN), epoch: ITEM, command });
 const direct = (spx, body) =>
-  fetch(`${spx.baseUrl}/api/v1/directplayout`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ webplayoutLayer: '4', relativeTemplatePath: TEMPLATE, command: 'play', ...body }),
-  });
-const waitFor = async (predicate, timeoutMs = 5000) => {
-  const end = Date.now() + timeoutMs;
-  while (!predicate()) {
-    if (Date.now() > end) throw new Error('Timed out');
-    await sleep(50);
-  }
-};
+  post(`${spx.baseUrl}/api/v1/directplayout`, { webplayoutLayer: '4', relativeTemplatePath: TEMPLATE, command: 'play', ...body });
 
 describe('auto-out without a controller', () => {
   let spx;
@@ -111,7 +95,7 @@ describe('auto-out with an open controller', () => {
   });
 
   const memoryOnair = async () =>
-    (await (await fetch(`${spx.baseUrl}/api/v1/rundown/get`)).json()).templates.find((t) => t.itemID === ITEM).onair;
+    itemById(await spx.openRundown(), ITEM).onair;
 
   // The controller also runs its own out timer for an item it shows as
   // played (playItem in spx_gc.js), and its stop cancels the server's

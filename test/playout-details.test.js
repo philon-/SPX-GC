@@ -7,9 +7,11 @@ const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { startServer, waitFor } = require('./helpers/spx-server');
+const { startServer, sleep } = require('./helpers/spx-server');
 const { openController } = require('./helpers/controller');
 const { companionAction } = require('./helpers/companion');
+const { post } = require('./helpers/http');
+const { itemById } = require('./helpers/rundown');
 
 const PROJECT = 'MyFirstProject';
 const RUNDOWN = 'MyFirstRundown';
@@ -19,15 +21,12 @@ const NAME_RIGHT = '1773083297694'; // OVERLAY 1-2, webplayout 2
 const BUMPER = '1773083297690'; // OVERLAY 1-5, webplayout 5, out none
 const TEMPLATE = '/softpix/html/Template_Pack_1.4.0/INFO_LEFT.html';
 
-const post = (url, body) =>
-  fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-
 describe('Playout details with CasparCG', () => {
   let spx;
   let datafile;
   before(async () => {
     spx = await startServer({ casparcg: true });
-    datafile = path.join(spx.dir, 'DATAROOT', PROJECT, 'data', RUNDOWN + '.json');
+    datafile = spx.rundownFile(PROJECT, RUNDOWN);
     assert.equal((await fetch(`${spx.baseUrl}/gc/${PROJECT}/${RUNDOWN}`)).status, 200);
   });
   after(async () => {
@@ -35,9 +34,9 @@ describe('Playout details with CasparCG', () => {
   });
 
   const playout = (body) => post(`${spx.baseUrl}/gc/playout`, { datafile, ...body });
-  const fileItem = (itemID) => spx.readRundown(PROJECT, RUNDOWN).templates.find((t) => t.itemID === itemID);
+  const fileItem = (itemID) => itemById(spx.readRundown(PROJECT, RUNDOWN), itemID);
   const memoryItem = async (itemID) =>
-    (await (await fetch(`${spx.baseUrl}/api/v1/rundown/get`)).json()).templates.find((t) => t.itemID === itemID);
+    itemById(await spx.openRundown(), itemID);
   // CasparCG commands received from now on.
   const recordCasparCG = () => {
     const start = spx.casparcg.commands.length;
@@ -67,7 +66,7 @@ describe('Playout details with CasparCG', () => {
     const web = spx.listener.next('SPXMessage2Client', (d) => d.spxcmd === 'playTemplate' && d.playmode === 'preview');
     assert.equal((await playout({ epoch: INFO_LEFT, command: 'preview' })).status, 200);
     assert.equal((await web).relpath, TEMPLATE);
-    await new Promise((r) => setTimeout(r, 500));
+    await sleep(500);
     assert.deepEqual(ccg().filter((l) => l.startsWith('CG ')), []);
     assert.equal(fileItem(INFO_LEFT).onair, 'false');
     assert.equal((await memoryItem(INFO_LEFT)).onair, 'false');
@@ -82,14 +81,14 @@ describe('Playout details with CasparCG', () => {
     // Renderers other than the controller's own preview skip this.
     assert.equal(msg.modify, 'autoPlayLocal');
     assert.equal(msg.relpath, TEMPLATE);
-    await new Promise((r) => setTimeout(r, 500));
+    await sleep(500);
     assert.deepEqual(ccg().filter((l) => l.startsWith('CG ')), []);
     assert.equal(fs.readFileSync(datafile, 'utf8'), fileBefore);
     assert.equal((await memoryItem(INFO_LEFT)).onair, 'false');
   });
 
   it('answers 500 with a clear message for a rundown file that does not exist', async () => {
-    const missing = path.join(spx.dir, 'DATAROOT', PROJECT, 'data', 'NoSuchRundown.json');
+    const missing = spx.rundownFile(PROJECT, 'NoSuchRundown');
     const rec = spx.listener.record('SPXMessage2Client');
     const ccg = recordCasparCG();
     const res = await post(`${spx.baseUrl}/gc/playout`, { datafile: missing, epoch: INFO_LEFT, command: 'play' });
@@ -148,7 +147,7 @@ describe('directplayout updateUI for a rundown that is not loaded', () => {
 
   it('leaves the indicator of the same item ID in the open rundown alone', async () => {
     // A duplicated rundown shares item IDs with the open one.
-    const dataDir = path.join(spx.dir, 'DATAROOT', PROJECT, 'data');
+    const dataDir = spx.dataFolder(PROJECT);
     fs.copyFileSync(path.join(dataDir, RUNDOWN + '.json'), path.join(dataDir, 'OtherRundown.json'));
     const rec = spx.listener.record('SPXMessage2Client');
     const played = spx.listener.next('SPXMessage2Client', (d) => d.spxcmd === 'playTemplate' && d.webplayout === '2');

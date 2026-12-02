@@ -9,27 +9,17 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { startServer } = require('./helpers/spx-server');
+const { post, postForm } = require('./helpers/http');
 
 const PROJECT = 'MyFirstProject';
 const ITEM = '1773083297691'; // the first item of MyFirstRundown
-
-const post = (url, body) =>
-  fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(5000), // a request that is never answered fails here
-  });
-// Like the page's form posts: urlencoded, and redirects are not followed.
-const postForm = (url, fields) =>
-  fetch(url, { method: 'POST', redirect: 'manual', body: new URLSearchParams(fields), signal: AbortSignal.timeout(5000) });
 
 describe('Rundown files', () => {
   let spx;
   let dataDir;
   before(async () => {
     spx = await startServer();
-    dataDir = path.join(spx.dir, 'DATAROOT', PROJECT, 'data');
+    dataDir = spx.dataFolder(PROJECT);
   });
   after(async () => {
     await spx?.stop();
@@ -44,7 +34,7 @@ describe('Rundown files', () => {
     const res = await fetch(`${spx.baseUrl}/gc/${PROJECT}/${encodeURIComponent(name)}`);
     assert.equal(res.status, 200);
   };
-  const current = async () => (await fetch(`${spx.baseUrl}/api/v1/rundown/get`)).json();
+  const current = () => spx.openRundown();
 
   // An item of a rundown that is gone must not play (from memory), and the
   // attempt must not write the file back.

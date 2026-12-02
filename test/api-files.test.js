@@ -9,16 +9,13 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { startServer, waitFor } = require('./helpers/spx-server');
 const { openController } = require('./helpers/controller');
+const { post } = require('./helpers/http');
+const { itemById, fieldValue } = require('./helpers/rundown');
 
 const PROJECT = 'MyFirstProject';
 const RUNDOWN = 'MyFirstRundown';
 const EDITED = '1773083297693'; // NAME_LEFT, f0 is edited
 const PLAYED = '1773083297691'; // INFO_LEFT, played afterwards (saves the rundown)
-
-const post = (url, body) =>
-  fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-
-const f0 = (rundown, itemID) => rundown.templates.find((t) => t.itemID === itemID).DataFields.find((f) => f.field === 'f0').value;
 
 describe('Extension file writes with the rundown open', () => {
   let spx;
@@ -26,7 +23,7 @@ describe('Extension file writes with the rundown open', () => {
   let datafile;
   before(async () => {
     spx = await startServer();
-    datafile = path.join(spx.dir, 'DATAROOT', PROJECT, 'data', RUNDOWN + '.json');
+    datafile = spx.rundownFile(PROJECT, RUNDOWN);
     gc = await openController(spx.baseUrl, PROJECT, RUNDOWN);
   });
   after(async () => {
@@ -38,7 +35,7 @@ describe('Extension file writes with the rundown open', () => {
   });
 
   const playout = (body) => post(`${spx.baseUrl}/gc/playout`, { datafile, ...body });
-  const memory = async () => (await fetch(`${spx.baseUrl}/api/v1/rundown/get`)).json();
+  const memory = () => spx.openRundown();
 
   // Plays and stops PLAYED, which saves the in-memory rundown to the file.
   const playAndStop = async () => {
@@ -48,16 +45,16 @@ describe('Extension file writes with the rundown open', () => {
 
   it('saverundownfile saves the rundown, and a later play keeps the change', async () => {
     const data = spx.readRundown(PROJECT, RUNDOWN);
-    data.templates.find((t) => t.itemID === EDITED).DataFields.find((f) => f.field === 'f0').value = 'Saved by an extension';
+    itemById(data, EDITED).DataFields.find((f) => f.field === 'f0').value = 'Saved by an extension';
     const res = await post(`${spx.baseUrl}/api/saverundownfile/${PROJECT}/${RUNDOWN}`, data);
     assert.equal(res.status, 200);
-    assert.equal(f0(spx.readRundown(PROJECT, RUNDOWN), EDITED), 'Saved by an extension');
-    assert.equal(f0(await memory(), EDITED), 'Saved by an extension', 'the open rundown in memory');
+    assert.equal(fieldValue(itemById(spx.readRundown(PROJECT, RUNDOWN), EDITED)), 'Saved by an extension');
+    assert.equal(fieldValue(itemById(await memory(), EDITED)), 'Saved by an extension', 'the open rundown in memory');
 
     await playAndStop();
     const saved = spx.readRundown(PROJECT, RUNDOWN);
-    assert.equal(f0(saved, EDITED), 'Saved by an extension');
-    assert.equal(saved.templates.find((t) => t.itemID === PLAYED).onair, 'false');
+    assert.equal(fieldValue(itemById(saved, EDITED)), 'Saved by an extension');
+    assert.equal(itemById(saved, PLAYED).onair, 'false');
   });
 
   it('saverundownfile tells the controller to reload', async () => {
@@ -84,14 +81,14 @@ describe('Extension file writes with the rundown open', () => {
 
   it('savefile on the open rundown: a later play keeps the change', async () => {
     const data = spx.readRundown(PROJECT, RUNDOWN);
-    data.templates.find((t) => t.itemID === EDITED).DataFields.find((f) => f.field === 'f0').value = 'Saved with savefile';
+    itemById(data, EDITED).DataFields.find((f) => f.field === 'f0').value = 'Saved with savefile';
     const res = await post(`${spx.baseUrl}/api/savefile/${PROJECT}%2Fdata%2F${RUNDOWN}`, data);
     assert.equal(res.status, 200);
-    assert.equal(f0(spx.readRundown(PROJECT, RUNDOWN), EDITED), 'Saved with savefile');
+    assert.equal(fieldValue(itemById(spx.readRundown(PROJECT, RUNDOWN), EDITED)), 'Saved with savefile');
 
     await playAndStop();
-    await waitFor(() => spx.readRundown(PROJECT, RUNDOWN).templates.find((t) => t.itemID === PLAYED).onair === 'false', 'the play saved');
-    assert.equal(f0(spx.readRundown(PROJECT, RUNDOWN), EDITED), 'Saved with savefile');
-    assert.equal(f0(await memory(), EDITED), 'Saved with savefile');
+    await waitFor(() => itemById(spx.readRundown(PROJECT, RUNDOWN), PLAYED).onair === 'false', 'the play saved');
+    assert.equal(fieldValue(itemById(spx.readRundown(PROJECT, RUNDOWN), EDITED)), 'Saved with savefile');
+    assert.equal(fieldValue(itemById(await memory(), EDITED)), 'Saved with savefile');
   });
 });

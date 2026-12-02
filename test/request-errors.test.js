@@ -14,8 +14,8 @@ describe('Requests with missing or unknown data', () => {
   let dataDir;
   before(async () => {
     spx = await startServer();
-    profileFile = path.join(spx.dir, 'DATAROOT', 'MyFirstProject', 'profile.json');
-    dataDir = path.join(spx.dir, 'DATAROOT', 'MyFirstProject', 'data');
+    profileFile = spx.profileFile('MyFirstProject');
+    dataDir = spx.dataFolder('MyFirstProject');
   });
   after(async () => {
     await spx?.stop();

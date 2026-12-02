@@ -37,7 +37,7 @@ describe('GET /api/v1/rundown/get', () => {
     const file = spx.readRundown('MyFirstProject', 'MyFirstRundown');
     delete file.project;
     delete file.rundown;
-    const dataDir = path.join(spx.dir, 'DATAROOT', 'MyFirstProject', 'data');
+    const dataDir = spx.dataFolder('MyFirstProject');
     fs.writeFileSync(path.join(dataDir, 'CopiedRundown.json'), JSON.stringify(file, null, 2));
 
     await openController('MyFirstProject', 'CopiedRundown');

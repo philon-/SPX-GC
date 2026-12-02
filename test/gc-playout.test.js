@@ -6,6 +6,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { startServer } = require('./helpers/spx-server');
+const { itemById } = require('./helpers/rundown');
+const { post } = require('./helpers/http');
 
 describe('POST /gc/playout from the controller', () => {
   let spx;
@@ -14,7 +16,7 @@ describe('POST /gc/playout from the controller', () => {
 
   before(async () => {
     spx = await startServer();
-    datafile = path.join(spx.dir, 'DATAROOT', 'MyFirstProject', 'data', 'MyFirstRundown.json');
+    datafile = spx.rundownFile('MyFirstProject', 'MyFirstRundown');
     // Open the rundown in the controller, which loads it into memory.
     assert.equal((await fetch(`${spx.baseUrl}/gc/MyFirstProject/MyFirstRundown`)).status, 200);
   });
@@ -23,13 +25,9 @@ describe('POST /gc/playout from the controller', () => {
   });
 
   const playout = (command) =>
-    fetch(`${spx.baseUrl}/gc/playout`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ datafile, epoch: itemID, command }),
-    });
+    post(`${spx.baseUrl}/gc/playout`, { datafile, epoch: itemID, command });
   const onairInMemory = async () =>
-    (await (await fetch(`${spx.baseUrl}/api/v1/rundown/get`)).json()).templates.find((t) => t.itemID === itemID).onair;
+    itemById(await spx.openRundown(), itemID).onair;
 
   it('play sends the template to the web renderer and saves on-air state', async () => {
     const msg = spx.listener.next('SPXMessage2Client', (d) => d.spxcmd === 'playTemplate');
@@ -41,14 +39,14 @@ describe('POST /gc/playout from the controller', () => {
     assert.equal(out.webplayout, '4');
     assert.deepEqual(out.fields.find((f) => 'f0' in f), { f0: 'Headquarters' });
 
-    const item = spx.readRundown('MyFirstProject', 'MyFirstRundown').templates.find((t) => t.itemID === itemID);
+    const item = itemById(spx.readRundown('MyFirstProject', 'MyFirstRundown'), itemID);
     assert.equal(item.onair, 'true');
   });
 
   it('keeps the project and rundown name of the in-memory rundown', async () => {
     // Regression: on macOS/Linux the project became undefined after a
     // playout, because the rundown path was only split on backslashes.
-    const rundown = await (await fetch(`${spx.baseUrl}/api/v1/rundown/get`)).json();
+    const rundown = await spx.openRundown();
     assert.equal(rundown.project, 'MyFirstProject');
     assert.equal(rundown.rundown, 'MyFirstRundown');
   });
@@ -73,7 +71,7 @@ describe('POST /gc/playout from the controller', () => {
   it('stop sends stopTemplate and saves the item as off-air', async () => {
     // Saved as on air first (next above is not saved).
     assert.equal((await playout('play')).status, 200);
-    const onairFile = () => spx.readRundown('MyFirstProject', 'MyFirstRundown').templates.find((t) => t.itemID === itemID).onair;
+    const onairFile = () => itemById(spx.readRundown('MyFirstProject', 'MyFirstRundown'), itemID).onair;
     assert.equal(onairFile(), 'true');
     const msg = spx.listener.next('SPXMessage2Client', (d) => d.spxcmd === 'stopTemplate');
     const res = await playout('stop');
@@ -83,11 +81,7 @@ describe('POST /gc/playout from the controller', () => {
   });
 
   it('answers 500 for an unknown item', async () => {
-    const res = await fetch(`${spx.baseUrl}/gc/playout`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ datafile, epoch: 'nope', command: 'play' }),
-    });
+    const res = await post(`${spx.baseUrl}/gc/playout`, { datafile, epoch: 'nope', command: 'play' });
     assert.equal(res.status, 500);
     assert.match(await res.text(), /not found/);
   });
@@ -107,20 +101,16 @@ describe('POST /gc/playout with prepopulated data', () => {
 
   it('plays the template and leaves the open rundown in memory', async () => {
     const msg = spx.listener.next('SPXMessage2Client', (d) => d.spxcmd === 'playTemplate');
-    const res = await fetch(`${spx.baseUrl}/gc/playout`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        prepopulated: 'true',
-        command: 'play',
-        relpath: '/softpix/html/Template_Pack_1.4.0/INFO_LEFT.html',
-        playserver: '-',
-        playchannel: '1',
-        playlayer: '10',
-        webplayout: '10',
-        dataformat: 'json',
-        fields: [{ field: 'f0', value: 'From an extension' }],
-      }),
+    const res = await post(`${spx.baseUrl}/gc/playout`, {
+      prepopulated: 'true',
+      command: 'play',
+      relpath: '/softpix/html/Template_Pack_1.4.0/INFO_LEFT.html',
+      playserver: '-',
+      playchannel: '1',
+      playlayer: '10',
+      webplayout: '10',
+      dataformat: 'json',
+      fields: [{ field: 'f0', value: 'From an extension' }],
     });
     assert.equal(res.status, 200);
     assert.deepEqual((await msg).fields, [{ f0: 'From an extension' }]);
@@ -134,18 +124,14 @@ describe('POST /gc/playout with prepopulated data', () => {
   it('continues the template', async () => {
     // Regression: crashed with 500 marking a (non-existent) rundown item on air.
     const msg = spx.listener.next('SPXMessage2Client', (d) => d.spxcmd === 'nextTemplate');
-    const res = await fetch(`${spx.baseUrl}/gc/playout`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        prepopulated: 'true',
-        command: 'next',
-        relpath: '/softpix/html/Template_Pack_1.4.0/INFO_LEFT.html',
-        playserver: '-',
-        playchannel: '1',
-        playlayer: '10',
-        webplayout: '10',
-      }),
+    const res = await post(`${spx.baseUrl}/gc/playout`, {
+      prepopulated: 'true',
+      command: 'next',
+      relpath: '/softpix/html/Template_Pack_1.4.0/INFO_LEFT.html',
+      playserver: '-',
+      playchannel: '1',
+      playlayer: '10',
+      webplayout: '10',
     });
     assert.equal(res.status, 200, await res.text());
     assert.equal((await msg).webplayout, '10');
@@ -167,11 +153,7 @@ describe('POST /gc/playout invoke on CasparCG', () => {
   it('escapes quotes and backslashes in the function call', async () => {
     const invoke = 'myFunc("{\\"name\\":\\"Dana \\\\\\"D\\\\\\" Scully\\"}")';
     const cmd = spx.casparcg.next((l) => l.startsWith('CG 1-10 INVOKE'));
-    const res = await fetch(`${spx.baseUrl}/gc/playout`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ prepopulated: 'true', command: 'invoke', playserver: 'OVERLAY', playchannel: '1', playlayer: '10', webplayout: '-', invoke }),
-    });
+    const res = await post(`${spx.baseUrl}/gc/playout`, { prepopulated: 'true', command: 'invoke', playserver: 'OVERLAY', playchannel: '1', playlayer: '10', webplayout: '-', invoke });
     assert.equal(res.status, 200);
     const line = await cmd;
     const quoted = line.match(/^CG 1-10 INVOKE 1 "(.*)"$/)[1];

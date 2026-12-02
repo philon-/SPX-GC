@@ -8,6 +8,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { JSDOM } = require('jsdom');
 const { startServer } = require('./helpers/spx-server');
+const { post } = require('./helpers/http');
 
 // A value that, written into HTML unescaped, creates an element with this
 // id: from text, from a quoted attribute, and from inside a <select> (where
@@ -32,7 +33,7 @@ describe('HTML built by the server', () => {
   it('escapes profile and template values in the controller page', async () => {
     const spx = await startServer({ casparcg: true });
     try {
-      const profileFile = path.join(spx.dir, 'DATAROOT', 'MyFirstProject', 'profile.json');
+      const profileFile = spx.profileFile('MyFirstProject');
       const profile = JSON.parse(fs.readFileSync(profileFile, 'utf8'));
       profile.showExtras = profile.showExtras || {};
       profile.showExtras.CustomControls = [
@@ -94,11 +95,9 @@ describe('HTML built by the server', () => {
       const plugin = fileNameValue('plugin');
       fs.mkdirSync(path.join(spx.dir, 'ASSETS', 'plugins', plugin));
 
-      const config = JSON.parse(fs.readFileSync(path.join(spx.dir, 'config.json'), 'utf8'));
+      const config = spx.readConfig();
       Object.assign(config.casparcg.servers[0], { name: INJECT('ssname'), host: INJECT('sshost') });
-      const saved = await fetch(`${spx.baseUrl}/config`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(config),
-      });
+      const saved = await post(`${spx.baseUrl}/config`, config);
       assert.equal(saved.status, 200);
 
       const html = await (await fetch(`${spx.baseUrl}/gc/MyFirstProject/MyFirstRundown`)).text();
@@ -141,7 +140,7 @@ describe('HTML built by the server', () => {
       const PAYLOAD = "x'); globalThis.pwned=1; //";
       const CSS_ESCAPE = (s) => s.replace(/["\\]/g, '\\$&');
       const project = 'MyFirstProject';
-      const rundownFile = path.join(spx.dir, 'DATAROOT', project, 'data', 'MyFirstRundown.json');
+      const rundownFile = spx.rundownFile(project, 'MyFirstRundown');
       const rundown = JSON.parse(fs.readFileSync(rundownFile, 'utf8'));
       const item = rundown.templates[0];
       item.DataFields.push({ field: 'f99', ftype: 'filebrowser', title: 'Pic', assetfolder: '/media', extension: 'png', value: PAYLOAD });

@@ -12,7 +12,7 @@
     ]
   },
   "scripts": {
-    "test": "node --test \"test/*.test.js\"",
+    "test": "node --test --test-timeout=60000 \"test/*.test.js\"",
     "devORG": "nodemon server.js -i config.json -i DATAROOT/",
     "dev": "nodemon server.js -i DATAROOT/* -i ASSETS/* -i config.json -i DATAROOT_VIDEO/*",
     "devdemo": "nodemon server.js config_demodataroot.json -i DATAROOT_DEMO/* -i config_demodataroot.json",

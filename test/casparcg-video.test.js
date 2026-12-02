@@ -4,11 +4,9 @@
 
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
-const { startServer } = require('./helpers/spx-server');
+const { startServer, sleep } = require('./helpers/spx-server');
 const { amcpTokens } = require('./helpers/amcp');
-
-const post = (url, body) =>
-  fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+const { post } = require('./helpers/http');
 
 describe('POST /gc/controlvideo', () => {
   let spx;
@@ -30,7 +28,7 @@ describe('POST /gc/controlvideo', () => {
     const res = await video(body);
     assert.equal(res.status, 200, await res.text());
     await first;
-    await new Promise((r) => setTimeout(r, 300));
+    await sleep(300);
     return spx.casparcg.commands.slice(start);
   };
 
@@ -39,7 +37,7 @@ describe('POST /gc/controlvideo', () => {
     const start = spx.casparcg.commands.length;
     const res = await video(body);
     assert.equal(res.status, status, await res.text());
-    await new Promise((r) => setTimeout(r, 300));
+    await sleep(300);
     assert.deepEqual(spx.casparcg.commands.slice(start), []);
   };
 

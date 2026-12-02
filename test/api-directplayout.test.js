@@ -6,9 +6,11 @@ const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { startServer } = require('./helpers/spx-server');
+const { startServer, sleep } = require('./helpers/spx-server');
 const { openController } = require('./helpers/controller');
 const { companionAction } = require('./helpers/companion');
+const { itemById, fieldValue } = require('./helpers/rundown');
+const { post } = require('./helpers/http');
 
 const TEMPLATE = '/softpix/html/Template_Pack_1.4.0/INFO_LEFT.html';
 const ITEM = '1773083297691'; // MyFirstRundown item using TEMPLATE, f0 = "Headquarters"
@@ -29,26 +31,23 @@ const play = (extra = {}) => ({
 });
 
 const readItem = (spx, rundown, itemID) => {
-  const file = path.join(spx.dir, 'DATAROOT', 'MyFirstProject', 'data', `${rundown}.json`);
-  return JSON.parse(fs.readFileSync(file, 'utf8')).templates.find((t) => t.itemID === itemID);
+  return itemById(spx.readRundown('MyFirstProject', rundown), itemID);
 };
-const f0 = (item) => item.DataFields.find((f) => f.field === 'f0').value;
-const f1 = (item) => item.DataFields.find((f) => f.field === 'f1').value;
 const F1 = './lottie/live-default.json'; // ITEM's f1 in the fixture
 
 // Changes ITEM in the rundown file on disk only, behind the server's back,
 // so that the file differs from the copy the server holds in memory.
 const editFileItem = (spx, change) => {
-  const file = path.join(spx.dir, 'DATAROOT', 'MyFirstProject', 'data', 'MyFirstRundown.json');
+  const file = spx.rundownFile('MyFirstProject', 'MyFirstRundown');
   const data = JSON.parse(fs.readFileSync(file, 'utf8'));
-  change(data.templates.find((t) => t.itemID === ITEM));
+  change(itemById(data, ITEM));
   fs.writeFileSync(file, JSON.stringify(data, null, 2));
 };
 const setF1 = (item) => (item.DataFields.find((f) => f.field === 'f1').value = 'edited-in-the-file.json');
 
 const memoryItem = async (spx) => {
-  const rundown = await (await fetch(`${spx.baseUrl}/api/v1/rundown/get`)).json();
-  return rundown.templates.find((t) => t.itemID === ITEM);
+  const rundown = await spx.openRundown();
+  return itemById(rundown, ITEM);
 };
 
 describe('directplayout', () => {
@@ -161,11 +160,7 @@ describe('directplayout', () => {
   }
 
   it('rejects the body sent by Companion module v2.0.1 (a JSON string)', async () => {
-    const res = await fetch(`${spx.baseUrl}/api/v1/directplayout`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify('"casparServer": "OVERLAY", "command": "play"'),
-    });
+    const res = await post(`${spx.baseUrl}/api/v1/directplayout`, '"casparServer": "OVERLAY", "command": "play"');
     assert.equal(res.status, 400);
   });
 
@@ -199,7 +194,7 @@ describe('directplayout saving to a rundown item', () => {
     const res = await direct(spx, persist());
     assert.equal(res.status, 200);
     const item = readItem(spx, 'MyFirstRundown', ITEM);
-    assert.equal(f0(item), 'Saved via API');
+    assert.equal(fieldValue(item), 'Saved via API');
     assert.equal(item.onair, 'true');
     // No controller open: memory stays empty, no reload requested.
     assert.equal((await fetch(`${spx.baseUrl}/api/v1/rundown/get`)).status, 404);
@@ -213,7 +208,7 @@ describe('directplayout saving to a rundown item', () => {
     const res = await direct(spx, persist({ DataFields: [{ field: 'f0', value: text }] }));
     assert.equal(res.status, 200);
     assert.deepEqual((await direct1).fields, [{ f0: cleaned }]);
-    assert.equal(f0(readItem(spx, 'MyFirstRundown', ITEM)), text);
+    assert.equal(fieldValue(readItem(spx, 'MyFirstRundown', ITEM)), text);
 
     // Played later as a normal rundown item.
     const replay = spx.listener.next('SPXMessage2Client', (d) => d.spxcmd === 'playTemplate');
@@ -260,7 +255,7 @@ describe('directplayout with an open controller', () => {
     assert.equal(res.status, 200);
     await gc.waitFor(() => gc.onair(ITEM) === 'true');
     assert.deepEqual((await rec.after(300)).filter((d) => d.APIcmd === 'RundownReload'), []);
-    assert.equal(f0(readItem(spx, 'MyFirstRundown', ITEM)), 'Headquarters', 'data must not be saved');
+    assert.equal(fieldValue(readItem(spx, 'MyFirstRundown', ITEM)), 'Headquarters', 'data must not be saved');
   });
 
   it('persist with updateUI saves the data and reloads the controller', async () => {
@@ -278,11 +273,11 @@ describe('directplayout with an open controller', () => {
 
     // Memory (used by the open controller) and file agree.
     const saved = readItem(spx, 'MyFirstRundown', ITEM);
-    assert.equal(f0(saved), 'New headline');
-    assert.equal(f1(saved), F1, 'saved the file, not memory');
+    assert.equal(fieldValue(saved), 'New headline');
+    assert.equal(fieldValue(saved, 'f1'), F1, 'saved the file, not memory');
     const memory = await memoryItem(spx);
-    assert.equal(f0(memory), 'New headline');
-    assert.equal(f1(memory), F1);
+    assert.equal(fieldValue(memory), 'New headline');
+    assert.equal(fieldValue(memory, 'f1'), F1);
 
     // What the controller shows after its reload.
     const reloaded = await openController(spx.baseUrl, 'MyFirstProject', 'MyFirstRundown');
@@ -296,7 +291,7 @@ describe('directplayout with an open controller', () => {
   });
 
   it('persist to another rundown leaves the open one alone', async () => {
-    const dataDir = path.join(spx.dir, 'DATAROOT', 'MyFirstProject', 'data');
+    const dataDir = spx.dataFolder('MyFirstProject');
     fs.copyFileSync(path.join(dataDir, 'MyFirstRundown.json'), path.join(dataDir, 'OtherRundown.json'));
     const openBefore = readItem(spx, 'MyFirstRundown', ITEM);
     const reloadsBefore = gc.reloads();
@@ -307,12 +302,12 @@ describe('directplayout with an open controller', () => {
       updateRundownItem: { itemID: ITEM, project: 'MyFirstProject', rundown: 'OtherRundown', persist: true, updateUI: true },
     }));
     assert.equal(res.status, 200);
-    assert.equal(f0(readItem(spx, 'OtherRundown', ITEM)), 'Other rundown text');
+    assert.equal(fieldValue(readItem(spx, 'OtherRundown', ITEM)), 'Other rundown text');
     assert.deepEqual(readItem(spx, 'MyFirstRundown', ITEM), openBefore);
 
-    const memory = await (await fetch(`${spx.baseUrl}/api/v1/rundown/get`)).json();
+    const memory = await spx.openRundown();
     assert.equal(memory.rundown, 'MyFirstRundown');
-    await new Promise((r) => setTimeout(r, 1500));
+    await sleep(1500);
     assert.equal(gc.reloads(), reloadsBefore, 'the controller shows another rundown and must not reload');
   });
 
@@ -352,12 +347,12 @@ describe('directplayout saving to a rundown item when the controller tab was clo
     await reload;
 
     const saved = readItem(spx, 'MyFirstRundown', ITEM);
-    assert.equal(f0(saved), 'New headline');
-    assert.equal(f1(saved), 'edited-in-the-file.json', 'saved memory over the file');
+    assert.equal(fieldValue(saved), 'New headline');
+    assert.equal(fieldValue(saved, 'f1'), 'edited-in-the-file.json', 'saved memory over the file');
     // Memory now holds the file's state, for when the rundown is opened.
     const memory = await memoryItem(spx);
-    assert.equal(f0(memory), 'New headline');
-    assert.equal(f1(memory), 'edited-in-the-file.json');
+    assert.equal(fieldValue(memory), 'New headline');
+    assert.equal(fieldValue(memory, 'f1'), 'edited-in-the-file.json');
   });
 
   it('auto-out of a persisted play reads the on-air state from the file', async () => {

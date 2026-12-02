@@ -10,6 +10,7 @@ const path = require('node:path');
 const { startServer, waitFor } = require('./helpers/spx-server');
 const { openController } = require('./helpers/controller');
 const { companionAction } = require('./helpers/companion');
+const { isPlay, itemById } = require('./helpers/rundown');
 
 const PROJECT = 'MyFirstProject';
 const RUNDOWN = 'MyFirstRundown';
@@ -17,8 +18,6 @@ const RENAMED = '1773083297693'; // NAME_LEFT, webplayout 3
 const NEW_ID = 'name-left-renamed';
 const OTHER = '1773083297694'; // NAME_RIGHT, webplayout 2, out manual
 const LAYERED = '1773083297691'; // INFO_LEFT, webplayout 4
-
-const isPlay = (d) => d.spxcmd === 'playTemplate' && d.playmode !== 'preview';
 
 // Clicks an item details button of the row, answering its prompt with `answer`.
 async function clickWithPrompt(gc, itemID, name, answer) {
@@ -39,7 +38,7 @@ describe('Item edits with an open controller', () => {
   let datafile;
   before(async () => {
     spx = await startServer();
-    datafile = path.join(spx.dir, 'DATAROOT', PROJECT, 'data', RUNDOWN + '.json');
+    datafile = spx.rundownFile(PROJECT, RUNDOWN);
     gc = await openController(spx.baseUrl, PROJECT, RUNDOWN);
   });
   after(async () => {
@@ -50,9 +49,9 @@ describe('Item edits with an open controller', () => {
     }
   });
 
-  const fileItem = (itemID) => spx.readRundown(PROJECT, RUNDOWN).templates.find((t) => t.itemID === itemID);
+  const fileItem = (itemID) => itemById(spx.readRundown(PROJECT, RUNDOWN), itemID);
   const memoryItem = async (itemID) =>
-    (await (await fetch(`${spx.baseUrl}/api/v1/rundown/get`)).json()).templates.find((t) => t.itemID === itemID);
+    itemById(await spx.openRundown(), itemID);
   const changeItemID = (ID, newID) =>
     fetch(`${spx.baseUrl}/api/v1/changeItemID?` + new URLSearchParams({ rundownfile: datafile, ID, newID }));
 
@@ -80,7 +79,7 @@ describe('Item edits with an open controller', () => {
     assert.equal(fs.readFileSync(datafile, 'utf8'), fileBefore);
     assert.ok(await memoryItem(OTHER), 'still under its old ID in memory');
     assert.equal(
-      (await (await fetch(`${spx.baseUrl}/api/v1/rundown/get`)).json()).templates.filter((t) => t.itemID === NEW_ID).length,
+      (await spx.openRundown()).templates.filter((t) => t.itemID === NEW_ID).length,
       1,
       'no duplicate ID in memory'
     );
@@ -142,7 +141,7 @@ describe('Item edits in a project whose name needs URL encoding', () => {
     }
   });
 
-  const fileItem = (itemID) => spx.readRundown(PROJECT2, RUNDOWN).templates.find((t) => t.itemID === itemID);
+  const fileItem = (itemID) => itemById(spx.readRundown(PROJECT2, RUNDOWN), itemID);
 
   it('the out button saves the change', async () => {
     // Regression: the query was built without encoding, so "&" and "#"

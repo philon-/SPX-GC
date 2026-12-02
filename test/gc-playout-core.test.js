@@ -8,6 +8,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { startServer, waitFor } = require('./helpers/spx-server');
+const { itemById } = require('./helpers/rundown');
+const { post } = require('./helpers/http');
 
 const PROJECT = 'MyFirstProject';
 const RUNDOWN = 'MyFirstRundown';
@@ -21,7 +23,7 @@ describe('POST /gc/playout core behaviour', () => {
   let datafile;
   before(async () => {
     spx = await startServer();
-    datafile = path.join(spx.dir, 'DATAROOT', PROJECT, 'data', RUNDOWN + '.json');
+    datafile = spx.rundownFile(PROJECT, RUNDOWN);
     assert.equal((await fetch(`${spx.baseUrl}/gc/${PROJECT}/${RUNDOWN}`)).status, 200);
   });
   after(async () => {
@@ -29,14 +31,10 @@ describe('POST /gc/playout core behaviour', () => {
   });
 
   const playout = (body) =>
-    fetch(`${spx.baseUrl}/gc/playout`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ datafile, ...body }),
-    });
-  const onairInFile = (id) => spx.readRundown(PROJECT, RUNDOWN).templates.find((t) => t.itemID === id).onair;
+    post(`${spx.baseUrl}/gc/playout`, { datafile, ...body });
+  const onairInFile = (id) => itemById(spx.readRundown(PROJECT, RUNDOWN), id).onair;
   const onairInMemory = async (id) =>
-    (await (await fetch(`${spx.baseUrl}/api/v1/rundown/get`)).json()).templates.find((t) => t.itemID === id).onair;
+    itemById(await spx.openRundown(), id).onair;
 
   it('keeps one item on air per output layer', async () => {
     assert.equal((await playout({ epoch: LAYER1_A, command: 'play' })).status, 200);
@@ -65,7 +63,7 @@ describe('POST /gc/playout core behaviour', () => {
     assert.equal((await playout({ epoch: LAYER1_A, command: 'playonce' })).status, 200);
     assert.equal(await onairInMemory(LAYER1_A), 'true');
     const fileBefore = fs.readFileSync(datafile, 'utf8');
-    assert.equal(JSON.parse(fileBefore).templates.find((t) => t.itemID === LAYER1_A).onair, 'false');
+    assert.equal(itemById(JSON.parse(fileBefore), LAYER1_A).onair, 'false');
     try {
       const msg = spx.listener.next('SPXMessage2Client', (d) => d.spxcmd === 'playTemplate' && d.playmode === 'preview');
       assert.equal((await playout({ epoch: LAYER4, command: 'preview' })).status, 200);

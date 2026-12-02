@@ -6,7 +6,8 @@ const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { startServer, waitFor } = require('./helpers/spx-server');
+const { startServer, waitFor, sleep } = require('./helpers/spx-server');
+const { post } = require('./helpers/http');
 
 const PROJECT = 'MyFirstProject';
 const RUNDOWN = 'MyFirstRundown';
@@ -14,10 +15,6 @@ const ITEM = '1773083297691'; // INFO_LEFT on OVERLAY 1-4, web layer 4
 const TEMPLATE = '/softpix/html/Template_Pack_1.4.0/INFO_LEFT.html';
 const GREEN = '#00CC00';
 const RED = '#CC0000';
-
-const post = (url, body) =>
-  fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const isStatus = (m) => m.spxcmd === 'updateStatusText';
 const isIndicator = (m) => m.spxcmd === 'updateServerIndicator';
@@ -38,7 +35,7 @@ describe('CasparCG replies and connection errors', () => {
       if (line.startsWith('CG 1-4 ADD')) socket.write('404 CG ADD FAILED\r\n');
     });
     try {
-      const file = path.join(spx.dir, 'DATAROOT', PROJECT, 'data', RUNDOWN + '.json');
+      const file = spx.rundownFile(PROJECT, RUNDOWN);
       const status = spx.listener.next('SPXMessage2Client', isStatus);
       const res = await post(`${spx.baseUrl}/gc/playout`, { datafile: file, epoch: ITEM, command: 'play' });
       assert.equal(res.status, 200);
@@ -226,13 +223,13 @@ describe('/CCG/disable', () => {
   let file;
   before(async () => {
     spx = await startServer({ casparcg: true });
-    file = path.join(spx.dir, 'DATAROOT', PROJECT, 'data', RUNDOWN + '.json');
+    file = spx.rundownFile(PROJECT, RUNDOWN);
   });
   after(async () => {
     await spx?.stop();
   });
 
-  const configured = () => JSON.parse(fs.readFileSync(path.join(spx.dir, 'config.json'), 'utf8')).casparcg.servers[0];
+  const configured = () => spx.readConfig().casparcg.servers[0];
   const disable = async (disabled) => {
     const res = await post(`${spx.baseUrl}/CCG/disable`, { server: 'OVERLAY', disabled });
     assert.equal(res.status, 200);

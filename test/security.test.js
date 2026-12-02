@@ -8,43 +8,17 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const { io } = require('socket.io-client');
-const { startServer, waitFor } = require('./helpers/spx-server');
+const { startServer, waitFor, sleep } = require('./helpers/spx-server');
+const { post } = require('./helpers/http');
+const { scryptHash, login, openSocket } = require('./helpers/auth');
 
 const EVIL = 'http://evil.example';
 
-// Password hash formats stored in config.json (see spx.hash / spx.legacyHash).
-function scryptHash(password) {
-  const salt = crypto.randomBytes(16);
-  return 'scrypt$' + salt.toString('hex') + '$' + crypto.scryptSync(password, salt, 32).toString('hex');
-}
+// A password hash in the old format (see spx.legacyHash).
 function legacyHash(password) {
   const key = crypto.scryptSync('Password used to generate key', 'salt', 24);
   const cipher = crypto.createCipheriv('aes-192-cbc', key, Buffer.alloc(16, 0));
   return cipher.update(password, 'utf8', 'hex') + cipher.final('hex');
-}
-
-const readConfig = (spx) => JSON.parse(fs.readFileSync(path.join(spx.dir, 'config.json'), 'utf8'));
-const post = (url, body, headers = {}) =>
-  fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) });
-
-// Logs in through the login form; returns the session cookie.
-async function login(spx, username, password) {
-  const res = await fetch(`${spx.baseUrl}/`, {
-    method: 'POST',
-    redirect: 'manual',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ username, password }),
-  });
-  const cookie = (res.headers.get('set-cookie') || '').split(';')[0];
-  return { res, cookie };
-}
-
-function openSocket(baseUrl, headers = {}) {
-  const socket = io(baseUrl, { transports: ['websocket'], reconnection: false, extraHeaders: headers });
-  return new Promise((resolve, reject) => {
-    socket.once('connect', () => resolve(socket));
-    socket.once('connect_error', reject);
-  });
 }
 
 describe('No code execution through request data', () => {
@@ -65,7 +39,7 @@ describe('No code execution through request data', () => {
     ]) {
       assert.equal(res.status, 400);
     }
-    await new Promise((r) => setTimeout(r, 500));
+    await sleep(500);
     assert.equal(fs.existsSync(marker), false);
   });
 
@@ -86,7 +60,7 @@ describe('No code execution through request data', () => {
     const data = { command: 'STOP', profile: 'News', element: `x;require('child_process').exec('touch ${marker}');//` };
     const res = await fetch(`${spx.baseUrl}/CCG/control/${encodeURIComponent(JSON.stringify(data))}`);
     assert.equal(res.status, 404);
-    await new Promise((r) => setTimeout(r, 500));
+    await sleep(500);
     assert.equal(fs.existsSync(marker), false);
   });
 });
@@ -146,7 +120,7 @@ describe('Paths from requests stay inside their folders', () => {
       const outside = path.join(fs.mkdtempSync(path.join(spx.dir, 'sec-outside-')), 'data', 'rundown.json');
       fs.mkdirSync(path.dirname(outside), { recursive: true });
       fs.writeFileSync(outside, rundown);
-      const inside = path.join(spx.dir, 'DATAROOT', 'MyFirstProject', 'data', `sec-${name}.json`);
+      const inside = spx.rundownFile('MyFirstProject', `sec-${name}`);
       fs.writeFileSync(inside, rundown);
       const change = (file) => fetch(`${spx.baseUrl}/api/v1/${name}?` + new URLSearchParams({ rundownfile: file, ID: '1', ...query }));
 
@@ -165,7 +139,7 @@ describe('Paths from requests stay inside their folders', () => {
   // folder (must work, so the refusal is not for an unrelated reason) and
   // from outside it (must be refused, with nothing imported).
   it('CSV import reads only files inside ASSETS', async () => {
-    const rundownFile = path.join(spx.dir, 'DATAROOT', 'MyFirstProject', 'data', 'MyFirstRundown.json');
+    const rundownFile = spx.rundownFile('MyFirstProject', 'MyFirstRundown');
     const itemID = spx.readRundown('MyFirstProject', 'MyFirstRundown').templates[0].itemID;
     const exported = await post(`${spx.baseUrl}/api/exportCSVfile`, { foldername: 'MyFirstProject', datafile: 'MyFirstRundown', itemID });
     assert.equal(exported.status, 200);
@@ -173,15 +147,10 @@ describe('Paths from requests stay inside their folders', () => {
     const outsideDir = fs.mkdtempSync(path.join(spx.dir, 'outside-'));
     fs.copyFileSync(csvFile, path.join(outsideDir, 'items.csv'));
     const importCSV = (curFolder, importFile) =>
-      fetch(`${spx.baseUrl}/gc/MyFirstProject/MyFirstRundown/`, {
-        method: 'POST',
-        redirect: 'manual',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          command: 'importCSVdata', foldername: 'MyFirstProject', filebasename: 'MyFirstRundown',
-          RundownFile: rundownFile, curFolder, importFile,
-        }),
-      });
+      post(`${spx.baseUrl}/gc/MyFirstProject/MyFirstRundown/`, {
+        command: 'importCSVdata', foldername: 'MyFirstProject', filebasename: 'MyFirstRundown',
+        RundownFile: rundownFile, curFolder, importFile,
+      }, { redirect: 'manual' });
     const count = () => spx.readRundown('MyFirstProject', 'MyFirstRundown').templates.length;
     const before = count();
 
@@ -198,19 +167,13 @@ describe('Paths from requests stay inside their folders', () => {
   });
 
   it('template import reads only files inside ASSETS/templates', async () => {
-    const profileFile = path.join(spx.dir, 'DATAROOT', 'MyFirstProject', 'profile.json');
+    const profileFile = spx.profileFile('MyFirstProject');
     const templates = () => JSON.parse(fs.readFileSync(profileFile, 'utf8')).templates.length;
     const templateDir = path.join(spx.dir, 'ASSETS', 'templates', 'softpix', 'html', 'Template_Pack_1.4.0');
     const outsideDir = fs.mkdtempSync(path.join(spx.dir, 'outside-'));
     fs.copyFileSync(path.join(templateDir, 'INFO_LEFT.html'), path.join(outsideDir, 'INFO_LEFT.html'));
     const addTemplate = (curFolder, template) =>
-      fetch(`${spx.baseUrl}/show/MyFirstProject/config`, {
-        method: 'POST',
-        redirect: 'manual',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ command: 'addtemplate', showFolder: 'MyFirstProject', curFolder, template }),
-        signal: AbortSignal.timeout(5000),
-      });
+      post(`${spx.baseUrl}/show/MyFirstProject/config`, { command: 'addtemplate', showFolder: 'MyFirstProject', curFolder, template }, { redirect: 'manual', timeout: 5000 });
     const before = templates();
 
     assert.equal((await addTemplate(outsideDir, 'INFO_LEFT.html')).status, 403);
@@ -229,7 +192,7 @@ describe('Paths from requests stay inside their folders', () => {
     assert.equal(fs.existsSync(victim), true);
 
     const sort = await post(`${spx.baseUrl}/gc/sortTemplates`, {
-      rundownfile: path.join(spx.dir, 'config.json'),
+      rundownfile: spx.configFile,
       newTemplateOrderArr: [],
     });
     assert.equal(sort.status, 400);
@@ -315,7 +278,7 @@ describe('Login', () => {
   it('does not let anyone change the auth policy once it is set', async () => {
     const res = await post(`${spx.baseUrl}/saveauthpolicy`, { policy: '0' });
     assert.equal(res.status, 403);
-    assert.equal(readConfig(spx).general.username, 'admin');
+    assert.equal(spx.readConfig().general.username, 'admin');
   });
 
   it('a logged-in session can use the UI endpoints and the API', async () => {
@@ -379,7 +342,7 @@ describe('First-run auth policy and legacy passwords', () => {
     try {
       const res = await post(`${spx.baseUrl}/saveauthpolicy`, { policy: '1', username: 'admin', password: 'pw' }, {});
       assert.equal(res.status, 200); // redirected to the home page
-      assert.match(readConfig(spx).general.password, /^scrypt\$/);
+      assert.match(spx.readConfig().general.password, /^scrypt\$/);
       const again = await post(`${spx.baseUrl}/saveauthpolicy`, { policy: '0' });
       assert.equal(again.status, 403);
     } finally {
@@ -392,7 +355,7 @@ describe('First-run auth policy and legacy passwords', () => {
     try {
       const { cookie } = await login(spx, 'admin', 'pw');
       assert.ok(cookie);
-      assert.match(readConfig(spx).general.password, /^scrypt\$/);
+      assert.match(spx.readConfig().general.password, /^scrypt\$/);
       // and the upgraded hash works for the next login
       assert.ok((await login(spx, 'admin', 'pw')).cookie);
     } finally {

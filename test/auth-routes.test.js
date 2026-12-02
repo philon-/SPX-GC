@@ -10,7 +10,7 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const { startServer } = require('./helpers/spx-server');
-const { scryptHash, login, readConfig, routesWith, allRoutes, countInSource } = require('./helpers/auth');
+const { scryptHash, login, routesWith, allRoutes, countInSource } = require('./helpers/auth');
 
 const PROJECT = 'MyFirstProject';
 const RUNDOWN = 'MyFirstRundown';
@@ -26,7 +26,7 @@ function snapshot(spx) {
     }
   };
   walk(path.join(spx.dir, 'DATAROOT'));
-  out['config.json'] = crypto.createHash('sha256').update(fs.readFileSync(path.join(spx.dir, 'config.json'))).digest('hex');
+  out['config.json'] = crypto.createHash('sha256').update(fs.readFileSync(spx.configFile)).digest('hex');
   return out;
 }
 
@@ -65,10 +65,10 @@ describe('Routes behind spxAuth.CheckLogin', () => {
 
   before(async () => {
     spx = await startServer({ general: { username: 'admin', password: scryptHash('pw'), apikey: 'secret' } });
-    rundownFile = path.join(spx.dir, 'DATAROOT', PROJECT, 'data', RUNDOWN + '.json');
+    rundownFile = spx.rundownFile(PROJECT, RUNDOWN);
     itemID = spx.readRundown(PROJECT, RUNDOWN).templates[0].itemID;
     // The extra handlers need extras to work on.
-    const profileFile = path.join(spx.dir, 'DATAROOT', PROJECT, 'profile.json');
+    const profileFile = spx.profileFile(PROJECT);
     const profile = JSON.parse(fs.readFileSync(profileFile, 'utf8'));
     profile.showExtras = {
       CustomControls: [
@@ -88,7 +88,7 @@ describe('Routes behind spxAuth.CheckLogin', () => {
   // rundown and an empty body.
   const REQUESTS = {
     'POST /config': () => {
-      const config = readConfig(spx);
+      const config = spx.readConfig();
       config.general.greeting = 'changed by auth test';
       return { body: config };
     },
@@ -98,7 +98,7 @@ describe('Routes behind spxAuth.CheckLogin', () => {
       body: { showFolder: PROJECT, ExtraIndex: 0, extraData: { ftype: 'button', bgclass: 'bg_red', text: 'X', fcall: 'x()' } },
     }),
     'POST /show/:foldername/config/saveTemplate': () => {
-      const profile = JSON.parse(fs.readFileSync(path.join(spx.dir, 'DATAROOT', PROJECT, 'profile.json'), 'utf8'));
+      const profile = spx.readProfile(PROJECT);
       const template = profile.templates[0];
       return {
         body: {
@@ -177,9 +177,9 @@ describe('Routes behind spxAuth.CheckLogin', () => {
       assert.ok(![401, 403].includes(res.status), `${route.method} ${url}: ${res.status}`);
     }
     // And the requests did take effect (the session was not just ignored).
-    assert.equal(readConfig(spx).general.greeting, 'changed by auth test');
+    assert.equal(spx.readConfig().general.greeting, 'changed by auth test');
     assert.equal(fs.existsSync(path.join(spx.dir, 'DATAROOT', 'AuthNewProject')), false, 'created, then deleted');
-    assert.ok(fs.existsSync(path.join(spx.dir, 'DATAROOT', PROJECT, 'data', 'AuthRenamed.json')));
+    assert.ok(fs.existsSync(spx.rundownFile(PROJECT, 'AuthRenamed')));
   });
 });
 
@@ -280,12 +280,12 @@ describe('Login session', () => {
       assert.match(html, /action="\/saveauthpolicy"/);
       assert.doesNotMatch(html, /<form name="config"/);
 
-      const before = readConfig(spx);
-      const config = readConfig(spx);
+      const before = spx.readConfig();
+      const config = spx.readConfig();
       config.general.username = '';
       const save = await request(spx, 'POST', '/config', { body: config });
       assert.match(await save.text(), /action="\/saveauthpolicy"/);
-      assert.deepEqual(readConfig(spx), before, 'config unchanged');
+      assert.deepEqual(spx.readConfig(), before, 'config unchanged');
     } finally {
       await spx.stop();
     }
@@ -301,7 +301,7 @@ describe('Login session', () => {
       const before = (home.headers.get('set-cookie') || '').split(';')[0];
       assert.ok(before, 'session cookie before login');
 
-      const config = readConfig(spx);
+      const config = spx.readConfig();
       config.general.username = 'admin';
       config.general.password = scryptHash('pw');
       assert.equal((await request(spx, 'POST', '/config', { body: config, cookie: before })).status, 200);
@@ -340,7 +340,7 @@ describe('Login session', () => {
 
     it('a session stops working when its user is no longer the configured user', async () => {
       const { cookie } = await login(spx, 'admin', 'pw');
-      const config = readConfig(spx);
+      const config = spx.readConfig();
       config.general.username = 'other';
       assert.equal((await request(spx, 'POST', '/config', { body: config, cookie })).status, 200);
       try {

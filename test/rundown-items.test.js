@@ -10,20 +10,10 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { startServer } = require('./helpers/spx-server');
+const { post, postForm } = require('./helpers/http');
+const { itemById } = require('./helpers/rundown');
 
 const PROJECT = 'MyFirstProject';
-
-const post = (url, body) =>
-  fetch(url, {
-    method: 'POST',
-    redirect: 'manual',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(5000), // a request that is never answered fails here
-  });
-// Like the page's form posts: urlencoded, and redirects are not followed.
-const postForm = (url, fields) =>
-  fetch(url, { method: 'POST', redirect: 'manual', body: new URLSearchParams(fields), signal: AbortSignal.timeout(5000) });
 
 // What an item is apart from its ID.
 const withoutID = ({ itemID, ...rest }) => rest;
@@ -34,22 +24,22 @@ describe('Rundown items', () => {
   let profile;
   before(async () => {
     spx = await startServer();
-    dataDir = path.join(spx.dir, 'DATAROOT', PROJECT, 'data');
-    profile = JSON.parse(fs.readFileSync(path.join(spx.dir, 'DATAROOT', PROJECT, 'profile.json'), 'utf8'));
+    dataDir = spx.dataFolder(PROJECT);
+    profile = spx.readProfile(PROJECT);
   });
   after(async () => {
     await spx?.stop();
   });
 
-  const fileOf = (name) => path.join(dataDir, name + '.json');
-  const read = (name) => JSON.parse(fs.readFileSync(fileOf(name), 'utf8'));
+  const fileOf = (name) => spx.rundownFile(PROJECT, name);
+  const read = (name) => spx.readRundown(PROJECT, name);
   const ids = (rundown) => (rundown.templates || []).map((t) => t.itemID);
   // A new rundown, opened in the controller (so SPX holds it in memory).
   const openNew = async (name, content) => {
     fs.writeFileSync(fileOf(name), content === undefined ? fs.readFileSync(fileOf('MyFirstRundown')) : JSON.stringify(content));
     assert.equal((await fetch(`${spx.baseUrl}/gc/${PROJECT}/${name}`)).status, 200);
   };
-  const current = async () => (await fetch(`${spx.baseUrl}/api/v1/rundown/get`)).json();
+  const current = () => spx.openRundown();
 
   const addItem = (name, templateindex) =>
     postForm(`${spx.baseUrl}/gc/${PROJECT}/${name}/`, {
@@ -58,7 +48,7 @@ describe('Rundown items', () => {
   const removeItem = (name, epoch) =>
     post(`${spx.baseUrl}/gc/${PROJECT}/${name}/`, {
       command: 'removeItemFromRundown', foldername: PROJECT, listname: name, datafile: fileOf(name), epoch,
-    });
+    }, { redirect: 'manual' });
 
   it('adding a template appends it, with a new ID, to the file and to memory', async () => {
     await openNew('AddOne');
@@ -144,21 +134,21 @@ describe('CSV export and import', () => {
   let dataDir;
   before(async () => {
     spx = await startServer();
-    dataDir = path.join(spx.dir, 'DATAROOT', PROJECT, 'data');
+    dataDir = spx.dataFolder(PROJECT);
   });
   after(async () => {
     await spx?.stop();
   });
 
-  const fileOf = (name) => path.join(dataDir, name + '.json');
-  const read = (name) => JSON.parse(fs.readFileSync(fileOf(name), 'utf8'));
+  const fileOf = (name) => spx.rundownFile(PROJECT, name);
+  const read = (name) => spx.readRundown(PROJECT, name);
 
   // A rundown with one item (a copy of NAME_LEFT from MyFirstRundown,
   // changed by `edit`), exported to CSV and imported into a second rundown
   // that is open in the controller. Resolves with [exported, imported].
   async function roundTrip(name, edit) {
     const source = read('MyFirstRundown');
-    const item = source.templates.find((t) => t.itemID === '1773083297693');
+    const item = itemById(source, '1773083297693');
     edit(item);
     fs.writeFileSync(fileOf(name), JSON.stringify({ templates: [item] }));
     fs.writeFileSync(fileOf(name + 'Target'), JSON.stringify({ templates: [] }));
@@ -170,12 +160,12 @@ describe('CSV export and import', () => {
     const imported = await post(`${spx.baseUrl}/gc/${PROJECT}/${name}Target/`, {
       command: 'importCSVdata', foldername: PROJECT, filebasename: name + 'Target', RundownFile: fileOf(name + 'Target'),
       curFolder: path.dirname(csvFile), importFile: path.basename(csvFile),
-    });
+    }, { redirect: 'manual' });
     assert.equal(imported.status, 302);
     assert.doesNotMatch(imported.headers.get('location'), /invalidCSV/);
     const templates = read(name + 'Target').templates;
     assert.equal(templates.length, 1);
-    const inMemory = await (await fetch(`${spx.baseUrl}/api/v1/rundown/get`)).json();
+    const inMemory = await spx.openRundown();
     assert.deepEqual(inMemory.templates, templates, 'imported into memory too');
     return [item, templates[0]];
   }

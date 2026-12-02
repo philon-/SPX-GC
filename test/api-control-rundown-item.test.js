@@ -8,6 +8,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { startServer, waitFor } = require('./helpers/spx-server');
 const { companionAction } = require('./helpers/companion');
+const { isPlay, itemById, fieldValue } = require('./helpers/rundown');
+const { post } = require('./helpers/http');
 
 const FILE = 'MyFirstProject/MyFirstRundown';
 const MANUAL_ITEM = '1773083297691'; // INFO_LEFT, out: manual, webplayout 4
@@ -17,30 +19,21 @@ const STEPS_ITEM = '1773083297697'; // TITLE_2_STEPS, webplayout 2
 const control = (spx, command, id = MANUAL_ITEM, file = FILE) =>
   companionAction(spx.port, 'controlRundownItem', { file, id, command });
 
-const rundownFile = (spx, rundown) => path.join(spx.dir, 'DATAROOT', 'MyFirstProject', 'data', `${rundown}.json`);
-
 const onair = (spx, itemID, rundown = 'MyFirstRundown') =>
-  spx.readRundown('MyFirstProject', rundown).templates.find((t) => t.itemID === itemID).onair;
+  itemById(spx.readRundown('MyFirstProject', rundown), itemID).onair;
 
-const byID = (templates, itemID) => templates.find((t) => t.itemID === itemID);
-const f0 = (item) => item.DataFields.find((f) => f.field === 'f0').value;
 const setF0 = (item, value) => (item.DataFields.find((f) => f.field === 'f0').value = value);
 
 // Changes the rundown file on disk only, behind the server's back, so that
 // it differs from the copy the server holds in memory.
 const editFile = (spx, change, rundown = 'MyFirstRundown') => {
   const data = spx.readRundown('MyFirstProject', rundown);
-  change(data.templates);
-  fs.writeFileSync(rundownFile(spx, rundown), JSON.stringify(data, null, 2));
+  change(data);
+  fs.writeFileSync(spx.rundownFile('MyFirstProject', rundown), JSON.stringify(data, null, 2));
 };
 
-const memoryItem = async (spx, itemID) => {
-  const rundown = await (await fetch(`${spx.baseUrl}/api/v1/rundown/get`)).json();
-  return byID(rundown.templates, itemID);
-};
+const memoryItem = async (spx, itemID) => itemById(await spx.openRundown(), itemID);
 
-// Previews (sent by a controller page on focus) are not plays.
-const isPlay = (d) => d.spxcmd === 'playTemplate' && d.playmode !== 'preview';
 const uiUpdates = (messages) => messages.filter((d) => d.spxcmd === 'updateRundownItem');
 
 describe('controlRundownItemByID without an open controller', () => {
@@ -161,7 +154,7 @@ describe('controlRundownItemByID with the rundown open in a controller', () => {
   it('plays from the controller state and keeps memory and file in sync', async () => {
     // The open controller's in-memory copy is the current state, not the
     // file: a value changed only in the file must not play.
-    editFile(spx, (t) => setF0(byID(t, MANUAL_ITEM), 'Edited in the file'));
+    editFile(spx, (r) => setF0(itemById(r, MANUAL_ITEM), 'Edited in the file'));
 
     const render = spx.listener.next('SPXMessage2Client', isPlay);
     const ui = spx.listener.next('SPXMessage2Client', (d) => d.spxcmd === 'updateRundownItem');
@@ -177,16 +170,12 @@ describe('controlRundownItemByID with the rundown open in a controller', () => {
     assert.equal((await memoryItem(spx, MANUAL_ITEM)).onair, 'true');
     // The play saved the in-memory state to the file.
     assert.equal(onair(spx, MANUAL_ITEM), 'true');
-    assert.equal(f0(byID(spx.readRundown('MyFirstProject', 'MyFirstRundown').templates, MANUAL_ITEM)), 'Headquarters');
-    assert.equal(f0(await memoryItem(spx, MANUAL_ITEM)), 'Headquarters');
+    assert.equal(fieldValue(itemById(spx.readRundown('MyFirstProject', 'MyFirstRundown'), MANUAL_ITEM)), 'Headquarters');
+    assert.equal(fieldValue(await memoryItem(spx, MANUAL_ITEM)), 'Headquarters');
 
     // A later play from the controller (which uses memory) must not
     // overwrite the API's on-air state in the file.
-    await fetch(`${spx.baseUrl}/gc/playout`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ datafile: rundownFile(spx, 'MyFirstRundown'), epoch: '1773083297693', command: 'play' }),
-    });
+    await post(`${spx.baseUrl}/gc/playout`, { datafile: spx.rundownFile('MyFirstProject', 'MyFirstRundown'), epoch: '1773083297693', command: 'play' });
     assert.equal(onair(spx, MANUAL_ITEM), 'true');
   });
 
@@ -212,7 +201,7 @@ describe('controlRundownItemByID with the rundown open in a controller', () => {
     await uiPlay;
     // Whether the item is still on air when the time is up is read from
     // memory (the controller's state), so a file saying otherwise is ignored.
-    editFile(spx, (t) => (byID(t, AUTO_OUT_ITEM).onair = 'false'));
+    editFile(spx, (r) => (itemById(r, AUTO_OUT_ITEM).onair = 'false'));
     assert.equal((await stopped).webplayout, '5');
     assert.equal((await uiStop).itemID, AUTO_OUT_ITEM);
     assert.equal((await memoryItem(spx, AUTO_OUT_ITEM)).onair, 'false');
@@ -222,7 +211,7 @@ describe('controlRundownItemByID with the rundown open in a controller', () => {
 
   it('plays another rundown from its file without touching the open one', async () => {
     // A second rundown with the same items, not open anywhere.
-    fs.copyFileSync(rundownFile(spx, 'MyFirstRundown'), rundownFile(spx, 'OtherRundown'));
+    fs.copyFileSync(spx.rundownFile('MyFirstProject', 'MyFirstRundown'), spx.rundownFile('MyFirstProject', 'OtherRundown'));
     const rec = spx.listener.record('SPXMessage2Client');
     const res = await control(spx, 'play', '1773083297694', 'MyFirstProject/OtherRundown');
     assert.equal(res.status, 200, JSON.stringify(res.json));
@@ -232,7 +221,7 @@ describe('controlRundownItemByID with the rundown open in a controller', () => {
     assert.equal(onair(spx, '1773083297694', 'OtherRundown'), 'true');
     assert.notEqual((await memoryItem(spx, '1773083297694')).onair, 'true');
 
-    const open = await (await fetch(`${spx.baseUrl}/api/v1/rundown/get`)).json();
+    const open = await spx.openRundown();
     assert.equal(open.rundown, 'MyFirstRundown');
   });
 });
@@ -244,16 +233,16 @@ describe('controlRundownItemByID when the controller tab was closed', () => {
       // Opened once (memory now holds it), but no controller is connected,
       // so the file is the current state. Change it behind the server's back.
       assert.equal((await fetch(`${spx.baseUrl}/gc/MyFirstProject/MyFirstRundown`)).status, 200);
-      editFile(spx, (t) => {
-        setF0(byID(t, MANUAL_ITEM), 'Edited in the file');
-        byID(t, AUTO_OUT_ITEM).out = '1000'; // memory: 3000
+      editFile(spx, (r) => {
+        setF0(itemById(r, MANUAL_ITEM), 'Edited in the file');
+        itemById(r, AUTO_OUT_ITEM).out = '1000'; // memory: 3000
       });
 
       // Plays the file's value; memory now holds the file's state.
       const render = spx.listener.next('SPXMessage2Client', isPlay);
       assert.equal((await control(spx, 'play')).status, 200);
       assert.deepEqual((await render).fields.find((f) => 'f0' in f), { f0: 'Edited in the file' });
-      assert.equal(f0(await memoryItem(spx, MANUAL_ITEM)), 'Edited in the file');
+      assert.equal(fieldValue(await memoryItem(spx, MANUAL_ITEM)), 'Edited in the file');
 
       // The server-side auto-out uses the file's out time.
       const stopped = spx.listener.next('SPXMessage2Client', (d) => d.spxcmd === 'stopTemplate' && d.webplayout === '5', 6000);
@@ -267,7 +256,7 @@ describe('controlRundownItemByID when the controller tab was closed', () => {
       // When the time is up, whether the item is still on air is read from
       // the file too: stopped there, there is nothing left to stop.
       assert.equal((await control(spx, 'play', AUTO_OUT_ITEM)).status, 200);
-      editFile(spx, (t) => (byID(t, AUTO_OUT_ITEM).onair = 'false'));
+      editFile(spx, (r) => (itemById(r, AUTO_OUT_ITEM).onair = 'false'));
       const rec = spx.listener.record('SPXMessage2Client');
       const stops = (await rec.after(2000)).filter((d) => d.spxcmd === 'stopTemplate');
       assert.deepEqual(stops, [], 'stopped an item that the file says is off air');

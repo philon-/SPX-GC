@@ -8,10 +8,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { JSDOM } = require('jsdom');
 const { startServer } = require('./helpers/spx-server');
-const { readConfig } = require('./helpers/auth');
-
-const post = (url, body, signal = AbortSignal.timeout(10000)) =>
-  fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal });
+const { post } = require('./helpers/http');
 
 // Submits the config form as the browser does: loads GET /config, lets
 // `edit` change the form, posts its fields urlencoded.
@@ -48,12 +45,12 @@ describe('The config page (POST /config)', () => {
   });
 
   it('saving the page keeps the settings that are not on it (API key, allowed origins, ...)', async () => {
-    const before = readConfig(spx).general;
+    const before = spx.readConfig().general;
     const res = await submitConfigPage(spx, (form) => {
       form.querySelector('[name="general[greeting]"]').value = 'saved from the page';
     });
     assert.equal(res.status, 200);
-    const after = readConfig(spx).general;
+    const after = spx.readConfig().general;
     assert.equal(after.greeting, 'saved from the page');
     for (const key of ['apikey', 'allowedOrigins', 'disableSeveralControllersWarning', 'renderer', 'templatesource', 'username', 'password']) {
       assert.deepEqual(after[key], before[key], key);
@@ -70,7 +67,7 @@ describe('The config page (POST /config)', () => {
       form.querySelector('[name="NewPort"]').value = '5250';
     });
     assert.equal(res.status, 200);
-    const saved = readConfig(spx);
+    const saved = spx.readConfig();
     assert.deepEqual(saved.casparcg.servers, [{ name: 'AUTHNEW', host: '127.0.0.9', port: '5250' }]);
     for (const key of ['NewName', 'NewHost', 'NewPort']) assert.equal(key in saved, false, key);
 
@@ -80,7 +77,7 @@ describe('The config page (POST /config)', () => {
       form.querySelector('[name="NewHost"]').value = '127.0.0.10';
       form.querySelector('[name="NewPort"]').value = '5251';
     });
-    assert.deepEqual(readConfig(spx).casparcg.servers.map((s) => s.name), ['AUTHNEW', 'AUTHTWO']);
+    assert.deepEqual(spx.readConfig().casparcg.servers.map((s) => s.name), ['AUTHNEW', 'AUTHTWO']);
 
     // Only a complete new row is added.
     const partial = await submitConfigPage(spx, (form) => {
@@ -88,20 +85,20 @@ describe('The config page (POST /config)', () => {
       form.querySelector('[name="NewHost"]').value = '127.0.0.8';
     });
     assert.equal(partial.status, 200);
-    assert.deepEqual(readConfig(spx).casparcg.servers.map((s) => s.name), ['AUTHNEW', 'AUTHTWO']);
+    assert.deepEqual(spx.readConfig().casparcg.servers.map((s) => s.name), ['AUTHNEW', 'AUTHTWO']);
   });
 
   it('answers 400 for a body without general settings, and keeps the config', async () => {
-    const before = fs.readFileSync(path.join(spx.dir, 'config.json'), 'utf8');
+    const before = fs.readFileSync(spx.configFile, 'utf8');
     for (const body of [{}, { general: 'x' }, { casparcg: { servers: [] } }]) {
       const res = await post(`${spx.baseUrl}/config`, body);
       assert.equal(res.status, 400, JSON.stringify(body));
     }
-    assert.equal(fs.readFileSync(path.join(spx.dir, 'config.json'), 'utf8'), before);
+    assert.equal(fs.readFileSync(spx.configFile, 'utf8'), before);
   });
 
   it('answers 500 with the error when the file cannot be written, and keeps the running config', async () => {
-    const file = path.join(spx.dir, 'config.json');
+    const file = spx.configFile;
     const saved = fs.readFileSync(file);
     fs.rmSync(file);
     fs.mkdirSync(file); // a rename over a folder fails
@@ -138,12 +135,12 @@ describe('Controller config toggles (/gc/saveConfigChanges)', () => {
     ]) {
       const res = await save({ key, val, prepopulated: 'false' });
       assert.equal(res.status, 200, key);
-      assert.deepEqual(readConfig(spx).general[key], val, key);
+      assert.deepEqual(spx.readConfig().general[key], val, key);
     }
   });
 
   it('refuses other keys and bad values with 400, and changes nothing', async () => {
-    const before = fs.readFileSync(path.join(spx.dir, 'config.json'), 'utf8');
+    const before = fs.readFileSync(spx.configFile, 'utf8');
     for (const body of [
       { key: 'apikey', val: '' },
       { key: 'username', val: 'x' },
@@ -158,7 +155,7 @@ describe('Controller config toggles (/gc/saveConfigChanges)', () => {
       const res = await save(body);
       assert.equal(res.status, 400, JSON.stringify(body));
     }
-    assert.equal(fs.readFileSync(path.join(spx.dir, 'config.json'), 'utf8'), before);
+    assert.equal(fs.readFileSync(spx.configFile, 'utf8'), before);
     assert.equal((await fetch(`${spx.baseUrl}/api/v1/item/play`)).status, 401, 'API key still required');
   });
 });
@@ -198,7 +195,7 @@ describe('A dataroot changed on the config page', () => {
       form.querySelector('[name="general[dataroot]"]').value = newRoot.replace(/\\/g, '/') + '/';
     });
     assert.equal(res.status, 200);
-    assert.equal(path.resolve(readConfig(spx).general.dataroot), newRoot);
+    assert.equal(path.resolve(spx.readConfig().general.dataroot), newRoot);
   });
   after(async () => {
     await spx?.stop();

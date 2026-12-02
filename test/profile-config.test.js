@@ -9,15 +9,11 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { startServer } = require('./helpers/spx-server');
+const { postForm } = require('./helpers/http');
 
 const PROJECT = 'MyFirstProject';
 const HTML_PACK = '/softpix/html/Template_Pack_1.4.0';
 const OGRAF_PACK = '/softpix/ograf/Template_Pack_1.4.0';
-
-// Like the page's form posts: urlencoded (nested names such as
-// extraData[text] as they are), and redirects are not followed.
-const postForm = (url, fields) =>
-  fetch(url, { method: 'POST', redirect: 'manual', body: new URLSearchParams(fields), signal: AbortSignal.timeout(10000) });
 
 // A template entry without its import time.
 const withoutImported = ({ imported, ...rest }) => rest;
@@ -28,7 +24,7 @@ describe('Project settings', () => {
   let original; // the fixture profile
   before(async () => {
     spx = await startServer();
-    profileFile = path.join(spx.dir, 'DATAROOT', PROJECT, 'profile.json');
+    profileFile = spx.profileFile(PROJECT);
     original = fs.readFileSync(profileFile, 'utf8');
   });
   after(async () => {

@@ -6,30 +6,22 @@
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const path = require('node:path');
-const { startServer } = require('./helpers/spx-server');
-const { readConfig } = require('./helpers/auth');
+const { startServer, waitFor } = require('./helpers/spx-server');
+const { request, post, postForm } = require('./helpers/http');
 
 const PROJECT = 'MyFirstProject';
 
 describe('Changes at the same time', () => {
   let spx;
-  let profileFile;
   before(async () => {
     spx = await startServer();
-    profileFile = path.join(spx.dir, 'DATAROOT', PROJECT, 'profile.json');
   });
   after(async () => {
     await spx?.stop();
   });
 
-  const postForm = (url, fields) =>
-    fetch(url, { method: 'POST', redirect: 'manual', body: new URLSearchParams(fields), signal: AbortSignal.timeout(10000) });
-  const postJson = (url, body) =>
-    fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(10000) });
-
   it('to one project profile are all saved', async () => {
-    const extras = () => (JSON.parse(fs.readFileSync(profileFile, 'utf8')).showExtras || {}).CustomControls || [];
+    const extras = () => (spx.readProfile(PROJECT).showExtras || {}).CustomControls || [];
     const before = extras().length;
     const N = 12;
     const answers = await Promise.all(
@@ -47,7 +39,7 @@ describe('Changes at the same time', () => {
 
   it('to config.json are all saved, and the running config is the saved one', async () => {
     // Each setting changed from what it is now, so a lost change shows.
-    const now = readConfig(spx).general;
+    const now = spx.readConfig().general;
     const changes = [
       ['autoplayLocalRenderer', !(now.autoplayLocalRenderer === true || now.autoplayLocalRenderer === 'true')],
       ['disableLocalRenderer', !(now.disableLocalRenderer === true || now.disableLocalRenderer === 'true')],
@@ -55,20 +47,17 @@ describe('Changes at the same time', () => {
     ];
     // Opening a rundown saves it as a recent one (config.general.recents),
     // also at the same time.
-    const opened = ['MyFirstRundown', 'MySecondRundown'].filter((r) => fs.existsSync(path.join(spx.dir, 'DATAROOT', PROJECT, 'data', r + '.json')));
+    const opened = ['MyFirstRundown', 'MySecondRundown'].filter((r) => fs.existsSync(spx.rundownFile(PROJECT, r)));
     assert.ok(opened.length >= 1, 'fixture rundowns');
     const answers = await Promise.all([
-      ...changes.map(([key, val]) => postJson(`${spx.baseUrl}/gc/saveConfigChanges`, { key, val })),
-      ...opened.map((r) => fetch(`${spx.baseUrl}/gc/${PROJECT}/${r}`, { signal: AbortSignal.timeout(10000) })),
+      ...changes.map(([key, val]) => post(`${spx.baseUrl}/gc/saveConfigChanges`, { key, val })),
+      ...opened.map((r) => request(`${spx.baseUrl}/gc/${PROJECT}/${r}`)),
     ]);
     for (const res of answers) assert.equal(res.status, 200);
 
     // Recents are saved after the controller page is answered.
-    const deadline = Date.now() + 5000;
-    while (opened.some((r) => !(readConfig(spx).general.recents || []).includes(`${PROJECT}/${r}`)) && Date.now() < deadline) {
-      await new Promise((r) => setTimeout(r, 50));
-    }
-    const saved = readConfig(spx).general;
+    await waitFor(() => opened.every((r) => (spx.readConfig().general.recents || []).includes(`${PROJECT}/${r}`)), 'the recents saved');
+    const saved = spx.readConfig().general;
     for (const [key, val] of changes) assert.deepEqual(saved[key], val, key);
     for (const r of opened) assert.ok(saved.recents.includes(`${PROJECT}/${r}`), 'recent ' + r);
 

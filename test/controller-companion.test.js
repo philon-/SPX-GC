@@ -12,6 +12,7 @@ const { serializeURL } = require(require.resolve('whatwg-url', { paths: [path.di
 const { startServer } = require('./helpers/spx-server');
 const { openController } = require('./helpers/controller');
 const { companionAction } = require('./helpers/companion');
+const { isPlay, itemById, fieldValue } = require('./helpers/rundown');
 
 const MANUAL_ITEM = '1773083297691'; // INFO_LEFT, webplayout 4
 const OTHER_ITEM = '1773083297693'; // NAME_LEFT, webplayout 3
@@ -34,7 +35,7 @@ describe('Companion actions with an open controller', () => {
 
   const template = (itemID) => {
     try {
-      return spx.readRundown('MyFirstProject', 'MyFirstRundown').templates.find((t) => t.itemID === itemID);
+      return itemById(spx.readRundown('MyFirstProject', 'MyFirstRundown'), itemID);
     } catch (e) {
       return undefined; // file being written, retry
     }
@@ -44,7 +45,6 @@ describe('Companion actions with an open controller', () => {
   // Rows: 691 (first, focused when the page opens), 692, 693, ... 690 (last).
   const focusedID = () => gc.window.document.querySelector('.itemrow.inFocus')?.getAttribute('data-spx-epoch');
   // Real playouts only: focusing a row sends a preview playTemplate.
-  const isPlay = (d) => d.spxcmd === 'playTemplate' && d.playmode !== 'preview';
 
   it('play_ID plays the given item, not the focused one', async () => {
     assert.equal(focusedID(), MANUAL_ITEM, 'the first row has focus');
@@ -102,12 +102,11 @@ describe('Companion actions with an open controller', () => {
     // server re-reads the file instead of using the open rundown's state, so
     // the file is made to differ from memory here.
     const untouched = '1773083297694'; // NAME_RIGHT, not used by other tests
-    const f0 = (t) => t.DataFields.find((f) => f.field === 'f0').value;
-    const memory = await (await fetch(`${spx.baseUrl}/api/v1/rundown/get`)).json();
-    const inMemory = f0(memory.templates.find((t) => t.itemID === untouched));
-    const file = path.join(spx.dir, 'DATAROOT', 'MyFirstProject', 'data', 'MyFirstRundown.json');
+    const memory = await spx.openRundown();
+    const inMemory = fieldValue(itemById(memory, untouched));
+    const file = spx.rundownFile('MyFirstProject', 'MyFirstRundown');
     const onDisk = JSON.parse(fs.readFileSync(file, 'utf8'));
-    onDisk.templates.find((t) => t.itemID === untouched).DataFields.find((f) => f.field === 'f0').value = 'Only on disk';
+    itemById(onDisk, untouched).DataFields.find((f) => f.field === 'f0').value = 'Only on disk';
     fs.writeFileSync(file, JSON.stringify(onDisk, null, 2));
 
     const render = spx.listener.next('SPXMessage2Client', isPlay);
@@ -118,8 +117,8 @@ describe('Companion actions with an open controller', () => {
     });
     assert.equal(res.status, 200);
     assert.deepEqual((await render).fields.find((f) => 'f0' in f), { f0: inMemory }, 'played from the open rundown');
-    const after = await (await fetch(`${spx.baseUrl}/api/v1/rundown/get`)).json();
-    assert.equal(after.templates.find((t) => t.itemID === untouched).onair, 'true');
+    const after = await spx.openRundown();
+    assert.equal(itemById(after, untouched).onair, 'true');
   });
 
   it('openRundown makes the controller navigate to the rundown', async () => {

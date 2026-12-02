@@ -10,12 +10,11 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { startServer } = require('./helpers/spx-server');
+const { post } = require('./helpers/http');
+const { itemById, fieldValue } = require('./helpers/rundown');
 
 const PROJECT = 'MyFirstProject';
 const ITEM = '1773083297691'; // in MyFirstRundown, field f0 = "Headquarters"
-
-const post = (url, body) =>
-  fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
 describe('Two rundowns with shared item IDs', () => {
   let spx;
@@ -24,7 +23,7 @@ describe('Two rundowns with shared item IDs', () => {
 
   before(async () => {
     spx = await startServer();
-    const data = path.join(spx.dir, 'DATAROOT', PROJECT, 'data');
+    const data = spx.dataFolder(PROJECT);
     fileA = path.join(data, 'MyFirstRundown.json');
     fileB = path.join(data, 'MyFirstRundown copy.json');
     // B is a duplicate of A (same item IDs), then edited.
@@ -40,8 +39,8 @@ describe('Two rundowns with shared item IDs', () => {
     await spx?.stop();
   });
 
-  const f0 = (rundown) => rundown.templates.find((t) => t.itemID === ITEM).DataFields.find((f) => f.field === 'f0').value;
-  const onair = (rundown) => rundown.templates.find((t) => t.itemID === ITEM).onair;
+  const f0 = (rundown) => fieldValue(itemById(rundown, ITEM));
+  const onair = (rundown) => itemById(rundown, ITEM).onair;
 
   it('playing in A (while B was opened last) plays and saves A, and leaves B alone', async () => {
     // Controller 1 opens A, controller 2 then opens B.
@@ -62,7 +61,7 @@ describe('Two rundowns with shared item IDs', () => {
     assert.equal(onair(b), 'false', 'B was not marked on air');
 
     // The controller's current rundown is still B.
-    const current = await (await fetch(`${spx.baseUrl}/api/v1/rundown/get`)).json();
+    const current = await spx.openRundown();
     assert.equal(current.rundown, 'MyFirstRundown copy');
     assert.equal(onair(current), 'false');
   });
@@ -94,7 +93,7 @@ describe('Two rundowns with shared item IDs', () => {
 
     assert.equal(onair(spx.readRundown(PROJECT, 'MyFirstRundown')), 'true', 'A was played and saved');
     assert.equal(onair(spx.readRundown(PROJECT, 'MyFirstRundown copy')), 'false', "B's file is unchanged");
-    const current = await (await fetch(`${spx.baseUrl}/api/v1/rundown/get`)).json();
+    const current = await spx.openRundown();
     assert.equal(current.rundown, 'MyFirstRundown copy');
     assert.equal(f0(current), 'Only in B');
     assert.equal(onair(current), 'true', "B's in-memory on-air state survived the API call");
@@ -114,10 +113,10 @@ describe('Two rundowns with shared item IDs', () => {
     const a = spx.readRundown(PROJECT, 'MyFirstRundown');
     const ids = a.templates.map((t) => t.itemID);
     assert.equal(ids[ids.indexOf(ITEM) + 1], '999', 'copy is right after the source');
-    const copy = a.templates.find((t) => t.itemID === '999');
+    const copy = itemById(a, '999');
     assert.equal(copy.onair, 'false', 'the copy is not on air');
     assert.equal(onair(a), 'true', 'the source stays on air');
-    const current = await (await fetch(`${spx.baseUrl}/api/v1/rundown/get`)).json();
+    const current = await spx.openRundown();
     assert.ok(!current.templates.some((t) => t.itemID === '999'), 'not added to the open rundown B');
   });
 });
@@ -139,7 +138,7 @@ describe('Concurrent changes to one rundown', () => {
       assert.deepEqual(results.map((r) => r.status), ITEMS.map(() => 200));
       const saved = spx.readRundown(PROJECT, 'MyFirstRundown'); // also: the file is valid JSON
       assert.deepEqual(
-        ITEMS.map((id) => saved.templates.find((t) => t.itemID === id).onair),
+        ITEMS.map((id) => itemById(saved, id).onair),
         ITEMS.map(() => 'true'),
         'all four items are on air in the file'
       );
@@ -155,7 +154,7 @@ describe('Concurrent changes to one rundown', () => {
     // sometimes; the plays above and the rundown-store unit tests always do.
     const spx = await startServer();
     try {
-      const file = path.join(spx.dir, 'DATAROOT', PROJECT, 'data', 'MyFirstRundown.json');
+      const file = spx.rundownFile(PROJECT, 'MyFirstRundown');
       const ids = ITEMS;
       const results = await Promise.all(
         ids.map((id, i) =>
@@ -169,7 +168,7 @@ describe('Concurrent changes to one rundown', () => {
       assert.deepEqual(results.map((r) => r.status), ids.map(() => 200));
       const saved = spx.readRundown(PROJECT, 'MyFirstRundown'); // also: the file is valid JSON
       assert.deepEqual(
-        ids.map((id) => saved.templates.find((t) => t.itemID === id).DataFields.find((f) => f.field === 'f0').value),
+        ids.map((id) => fieldValue(itemById(saved, id))),
         ids.map((id, i) => 'edit ' + i)
       );
     } finally {

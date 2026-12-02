@@ -8,7 +8,8 @@ const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { startServer } = require('./helpers/spx-server');
+const { startServer, sleep } = require('./helpers/spx-server');
+const { post } = require('./helpers/http');
 
 // Like the page's form post: urlencoded, and redirects are not followed.
 const send = (url, fields, method = 'POST') =>
@@ -84,11 +85,7 @@ describe('Projects', () => {
 
     // An item of the deleted rundown cannot be played from memory.
     const sent = spx.listener.record('SPXMessage2Client');
-    const play = await fetch(`${spx.baseUrl}/gc/playout`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ datafile: rundownFile, epoch: '1773083297691', command: 'play' }),
-    });
+    const play = await post(`${spx.baseUrl}/gc/playout`, { datafile: rundownFile, epoch: '1773083297691', command: 'play' });
     assert.equal(play.status, 500);
     assert.deepEqual((await sent.after(300)).filter((m) => m.spxcmd === 'playTemplate'), []);
     assert.equal(fs.existsSync(path.join(dataroot, 'MyFirstProject')), false);
@@ -105,7 +102,7 @@ describe('Projects', () => {
       const res = await send(`${spx.baseUrl}/shows/Locked`, null, 'DELETE');
       assert.equal(res.status, 500);
       assert.ok(fs.existsSync(path.join(dataDir, 'Locked.json')));
-      await new Promise((r) => setTimeout(r, 200)); // a second answer would be attempted after the first
+      await sleep(200); // a second answer would be attempted after the first
       assert.doesNotMatch(spx.output(), /Cannot set headers/);
     } finally {
       fs.chmodSync(dataDir, 0o755);

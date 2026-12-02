@@ -11,12 +11,10 @@
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { io } = require('socket.io-client');
-const { startServer, waitFor } = require('./helpers/spx-server');
+const { startServer, waitFor, sleep } = require('./helpers/spx-server');
 const { scryptHash, login, openSocket, recordSocket } = require('./helpers/auth');
 
 const EVIL = 'http://evil.example';
-
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // Sends API calls that broadcast to renderers (panic) and controllers
 // (item/play, panic).

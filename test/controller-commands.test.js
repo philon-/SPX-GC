@@ -11,14 +11,13 @@ const path = require('node:path');
 const { startServer, waitFor } = require('./helpers/spx-server');
 const { openController } = require('./helpers/controller');
 const { companionAction } = require('./helpers/companion');
+const { isPlay, itemById } = require('./helpers/rundown');
 
 const FIRST = '1773083297691'; // INFO_LEFT, webplayout 4, focused when the page opens
 const SECOND = '1773083297692'; // INFO_RIGHT
 const NAME_LEFT = '1773083297693'; // webplayout 3
 const NAME_RIGHT = '1773083297694'; // webplayout 2
 const STEPS = '1773083297697'; // TITLE_2_STEPS, webplayout 2, 2 steps
-
-const isPlay = (d) => d.spxcmd === 'playTemplate' && d.playmode !== 'preview';
 
 describe('API commands with an open controller', () => {
   let spx;
@@ -37,7 +36,7 @@ describe('API commands with an open controller', () => {
 
   const fileOnair = (itemID) => {
     try {
-      return spx.readRundown('MyFirstProject', 'MyFirstRundown').templates.find((t) => t.itemID === itemID).onair;
+      return itemById(spx.readRundown('MyFirstProject', 'MyFirstRundown'), itemID).onair;
     } catch (e) {
       return undefined; // file being written, retry
     }
