@@ -283,21 +283,18 @@ module.exports = {
   }, // getNotificationsMiddleware
 
   GetJsonData: function (fileref) {
+    // Like readJson(), but false (logged) when the file is missing or is
+    // not valid JSON, for callers that only check for a falsy result.
     try {
-      // require ..... Full file path
-      // returns ..... File contents as a JSON object
-      if (!fs.existsSync(fileref)) {
-        logger.warn('Tried to read JSON from non-existing file ' + fileref)
+      const data = fileref ? module.exports.readJson(fileref) : null;
+      if (data === null) {
+        logger.warn('Tried to read JSON from non-existing file ' + fileref);
         return false;
       }
-
-      var contents = fs.readFileSync(fileref);
-      return JSON.parse(contents);
+      return data;
     }
     catch (error) {
-      // false, like a missing file (callers check for a falsy result). Use
-      // readJson() where the reason matters.
-      logger.error('ERROR in spx.GetJsonData() Invalid JSON in ' + fileref + ': ' + error);
+      logger.error('ERROR in spx.GetJsonData(): ' + error.message);
       return false;
     }
   }, // GetJsonData ended
@@ -320,33 +317,20 @@ module.exports = {
   }, // readJson
 
   getJSONFileList: function (FOLDER) {
+    // The .json files of a folder as { folder, files: [{ id, name, date }] };
+    // files is empty (and error set) when the folder cannot be read.
+    const directoryPath = path.normalize(FOLDER);
     try {
-      // Get files from a given folder
-      const directoryPath = path.normalize(FOLDER);
-      let jsonData = {};
-      var key = 'files';
-      jsonData.folder = directoryPath;
-      jsonData[key] = [];
-      let id = 0;
-      fs.readdirSync(directoryPath).forEach(file => {
-        let ext = path.extname(file).toUpperCase();
-        if (ext == ".JSON") {
-          var stats = fs.statSync(path.join(directoryPath, file));
-          var datem = moment(stats.mtime, 'DD.MM.YYYY').format();
-          var filedata = {
-            id: id,
-            name: file,
-            date: datem
-          };
-          id++;
-          jsonData[key].push(filedata);
-        }
-      });
-      return jsonData;
+      const files = jsonFilesIn(directoryPath).map((file, id) => ({
+        id: id,
+        name: file,
+        date: moment(fs.statSync(path.join(directoryPath, file)).mtime, 'DD.MM.YYYY').format(),
+      }));
+      return { folder: directoryPath, files: files };
     }
     catch (error) {
       logger.error('ERROR in spx.getJSONFileList (Folder: ' + FOLDER + '): ' + error);
-      return (error);
+      return { folder: directoryPath, files: [], error: String(error) };
     }
   }, // getJSONFileList ended
 
@@ -537,18 +521,8 @@ module.exports = {
       fs.mkdirSync(FOLDER);
     }
 
-    let jsonData = [];
     try {
-      
-      fs.readdirSync(FOLDER).forEach(file => {
-        let bname = path.basename(file, '.json');
-        let ext = path.extname(file).toUpperCase();
-        if (ext == ".JSON") {
-          // console.log('Filename', bname);
-          jsonData.push(bname);
-        }
-      });
-      return jsonData;
+      return jsonFilesIn(FOLDER).map((file) => path.basename(file, '.json'));
     }
     catch (error) {
       let errPrefix = 'GetDataFiles / Failed to read folder '
@@ -904,6 +878,12 @@ async function writeAtomic(filepath, text) {
     await fs.promises.unlink(tmp).catch(() => {}); // before answering, so no temp file outlives the error
     throw error;
   }
+}
+
+// Names of the .json files (any case of the extension) in `folder`.
+// Throws when the folder cannot be read.
+function jsonFilesIn(folder) {
+  return fs.readdirSync(folder).filter((file) => path.extname(file).toUpperCase() === '.JSON');
 }
 
 function lPad(nro,len,char){

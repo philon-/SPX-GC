@@ -5,7 +5,6 @@
 const router = require('../utils/spx_routes.js').createRouter();
 const path = require('path');
 const fs = require('fs');
-const moment = require('moment');
 const logger = require('../utils/logger');
 logger.debug('API-route loading...');
 const spx = require('../utils/spx_server_functions.js');
@@ -22,8 +21,7 @@ router.get('/', function (req, res) {
 
 
 router.get('/files', ui, async (req, res) => {
-  const fileListAsJSON = await GetDataFiles();
-  res.send(fileListAsJSON);
+  res.send(spx.getJSONFileList(datarootFolder()));
 }); // file
 
 
@@ -335,38 +333,6 @@ router.post('/exportCSVfile', ui, async (req, res) => {
 
 
 // FUNCTIONS -------------------------------------------------------------------------------------------
-async function GetDataFiles() {
-  // Get files
-  // const directoryPath = path.normalize("X:/01_Projects/Yle/CG/DEV/DATA_FOLDER/");
-  const directoryPath = datarootFolder();
-  let jsonData = {};
-  var key = 'files';
-  jsonData.folder = directoryPath;
-  jsonData[key] = [];
-  let id = 0;
-
-  try {
-    fs.readdirSync(directoryPath).forEach(file => {
-      let ext = path.extname(file).toUpperCase();
-      if (ext == ".JSON") {
-        var stats = fs.statSync(path.join(directoryPath, file));
-        var datem = moment(stats.mtime, 'DD.MM.YYYY').format();
-        var filedata = {
-          id: id,
-          name: file,
-          date: datem
-        };
-        id++;
-        jsonData[key].push(filedata);
-      }
-    });
-    return jsonData;
-  }
-  catch (error) {
-    logger.error('Error while reading files from ' + directoryPath + ': ' + error);
-    return { folder: directoryPath, files: [], error: String(error) };
-  }
-} // GetDataFiles ended
 
 
 module.exports = router;

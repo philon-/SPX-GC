@@ -149,9 +149,10 @@ describe('API commands with an open controller', () => {
     fs.mkdirSync(path.join(broken, 'data'), { recursive: true });
     fs.writeFileSync(path.join(broken, 'profile.json'), '{ not json');
     const slider = () => gc.window.document.getElementById('messageSlider');
-    assert.doesNotMatch(slider().innerHTML, /Invalid rundown file/);
+    assert.doesNotMatch(slider().innerHTML, /Invalid project profile file/);
     await get('/show/BrokenProject');
-    await gc.waitFor(() => /Invalid rundown file/.test(slider().innerHTML), 5000);
+    // Named as what it is: a project profile, not a rundown.
+    await gc.waitFor(() => /Invalid project profile file/.test(slider().innerHTML), 5000);
     assert.equal(slider().className, 'warnMsg');
   });
 });

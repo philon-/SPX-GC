@@ -285,7 +285,7 @@ router.get('/show/:foldername', spxAuth.CheckLogin, async (req, res) => {
 	let disableConfigUI = config.general.disableConfigUI || false // added in 1.1.1
 	let datafile = profileFile(req.params.foldername);
 
-	const fileDataAsJSON = await GetJsonData(datafile);
+	const fileDataAsJSON = readJsonForPage(datafile, 'project profile');
 	res.render('view-episodes', {
 		layout: false,
 		files: fileListAsJSON,
@@ -305,7 +305,7 @@ router.get(
 	async (req, res) => {
 		//  Show Configuration
 		let datafile = profileFile(req.params.foldername);
-		const fileDataAsJSON = await GetJsonData(datafile);
+		const fileDataAsJSON = readJsonForPage(datafile, 'project profile');
 		let disableConfigUI = config.general.disableConfigUI || false; // added in 1.1.1
 
 		// a "previous folder" functionality
@@ -730,7 +730,7 @@ router.get('/gc/:foldername/:filename/:mode?', spxAuth.CheckLogin, async (req, r
 
 	let [easterImg, easterTxt] = spx.getEasterEggImage();
 
-	const fileDataAsJSON = await spx.RemoveFilepathKey(GetJsonData(datafile));
+	const fileDataAsJSON = spx.RemoveFilepathKey(readJsonForPage(datafile, 'rundown'));
 
 
 	if (fileDataAsJSON?.ografs) {
@@ -754,7 +754,7 @@ router.get('/gc/:foldername/:filename/:mode?', spxAuth.CheckLogin, async (req, r
 	}
 
 	let showprofile = profileFile(req.params.foldername);
-	const profileDataJSONobj = await GetJsonData(showprofile);
+	const profileDataJSONobj = readJsonForPage(showprofile, 'project profile');
 	let profileData = JSON.stringify(profileDataJSONobj);
 	let projectBackground = '';
 
@@ -1081,7 +1081,7 @@ router.post('/gc/:foldername/:filename/', spxAuth.CheckLogin, async (req, res) =
 			{
 				logger.verbose('Adding all show profile templates to rundown ' + data.listname);
 				showprofile = profileFile(data.foldername);
-				profileDataJSONobj = await GetJsonData(showprofile);
+				profileDataJSONobj = readJsonForPage(showprofile, 'project profile');
 				let ProfileTemplatesArray = profileDataJSONobj.templates || [];
 
 				const saved = await rundownStore.update(data.datafile, (rundown) => {
@@ -1105,7 +1105,7 @@ router.post('/gc/:foldername/:filename/', spxAuth.CheckLogin, async (req, res) =
 			{
 				logger.verbose('Adding show profile template[' + data.templateindex + '] to rundown ' + data.listname);
 				showprofile = profileFile(data.foldername);
-				profileDataJSONobj = await GetJsonData(showprofile);
+				profileDataJSONobj = readJsonForPage(showprofile, 'project profile');
 				let TemplateModel = profileDataJSONobj.templates[data.templateindex];
 				const saved = await rundownStore.update(data.datafile, (rundown) => {
 					rundown.templates = rundown.templates || [];
@@ -1676,35 +1676,26 @@ async function GetTextFileData(fileref) {
 } // GetTextFileData ended
 
 
-async function GetJsonData(fileref) {
+// A rundown or project profile for a page: false when missing or not
+// valid JSON. An invalid file is also reported in the controller, after
+// the page has loaded and connected (`what` names it there).
+function readJsonForPage(fileref, what) {
 	try {
-		if (fs.existsSync(fileref)) {
-			var contents = fs.readFileSync(fileref, 'utf8') || '';
-			logger.debug('GetJsonData: returns data from [' + fileref + ']');
-			return JSON.parse(contents);
-		}
-		else {
-			logger.debug('GetJsonData: file does not exist [' + fileref + '], returning null.');
-			return false;
-		}
-
+		return (fileref && spx.readJson(fileref)) || false;
 	}
 	catch (error) {
-		let msg = 'GetJsonData error while reading ' + fileref + '. Invalid JSON format...? ' + error;
+		logger.error(error.message);
 		setTimeout(function () {
 			io.emit('SPXMessage2Controller', {
 				APIcmd: 'showMessageSlider',
-				msg: '<center>Invalid rundown file.<br>Please validate JSON data.</center>',
+				msg: '<center>Invalid ' + what + ' file.<br>Please validate JSON data.</center>',
 				type: 'warn',
 				persist: true
 			});
 		}, 1000);
-
-
-		logger.error(msg);
 		return false; // like a missing file: callers check for a falsy result
 	}
-} // GetJsonData ended
+}
 
 
 

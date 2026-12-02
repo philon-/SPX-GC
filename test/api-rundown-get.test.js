@@ -53,6 +53,17 @@ describe('GET /api/v1/rundown/get', () => {
     );
   });
 
+  it('drops the filepath key that some old versions saved into rundowns', async () => {
+    const file = spx.readRundown('MyFirstProject', 'MyFirstRundown');
+    file.filepath = 'C:/old/place/OldRundown.json';
+    fs.writeFileSync(spx.rundownFile('MyFirstProject', 'OldRundown'), JSON.stringify(file, null, 2));
+
+    await openController('MyFirstProject', 'OldRundown');
+    const rundown = await spx.openRundown();
+    assert.equal(rundown.rundown, 'OldRundown');
+    assert.equal('filepath' in rundown, false);
+  });
+
   it('follows the controller when another rundown is opened', async () => {
     await openController('MyFirstProject', 'MySecondRundown');
     const rundown = await (await fetch(`${spx.baseUrl}/api/v1/rundown/get`)).json();

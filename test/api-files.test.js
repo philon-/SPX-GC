@@ -9,7 +9,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { startServer, waitFor } = require('./helpers/spx-server');
 const { openController } = require('./helpers/controller');
-const { post } = require('./helpers/http');
+const { request, post } = require('./helpers/http');
 const { itemById, fieldValue } = require('./helpers/rundown');
 
 const PROJECT = 'MyFirstProject';
@@ -77,6 +77,20 @@ describe('Extension file writes with the rundown open', () => {
     const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
     assert.equal(saved.hello, 'world');
     assert.deepEqual(saved.list, [1, 2, 3]);
+  });
+
+  it('files lists the .json files of the dataroot', async () => {
+    const dataroot = path.join(spx.dir, 'DATAROOT');
+    fs.writeFileSync(path.join(dataroot, 'listed.json'), '{}');
+    fs.writeFileSync(path.join(dataroot, 'UPPER.JSON'), '{}');
+    fs.writeFileSync(path.join(dataroot, 'notes.txt'), 'not listed');
+    const res = await request(`${spx.baseUrl}/api/files`);
+    assert.equal(res.status, 200);
+    const list = await res.json();
+    assert.equal(path.resolve(list.folder), path.resolve(dataroot));
+    assert.deepEqual(list.files.map((f) => f.name).sort(), ['UPPER.JSON', 'listed.json']);
+    assert.deepEqual(list.files.map((f) => f.id).sort(), [0, 1]);
+    for (const f of list.files) assert.ok(!Number.isNaN(Date.parse(f.date)), f.date);
   });
 
   it('savefile on the open rundown: a later play keeps the change', async () => {
