@@ -64,9 +64,11 @@ socket.on('SPXMessage2Client', function (data) {
             }
             break;
 
-        case 'updateServerIndicator':
-            e = document.getElementById(data.indicator);
-            if (e) {e.style.color = data.color;}
+        case 'updateServerIndicator': {
+            // (a local name: assigning to "e" replaced the global e() helper)
+            const indicator = document.getElementById(data.indicator);
+            if (indicator) {indicator.style.color = data.color;}
+            }
             break;
 
         case 'updateStatusText':
@@ -274,7 +276,6 @@ socket.on('disconnect', function () {
 // ##########################################################################################################
 
 
-
  
 
 function addSelectedTemplate(idx) {
@@ -321,7 +322,9 @@ function add(ModalID) {
 
     ModalOn(ModalID)
     document.getElementById('rundownName').focus();
-    document.getElementById('rundownForm').addEventListener('submit', function(e) {
+    // Assigned (not added), so opening the dialog again does not add a
+    // second handler that would post the form twice.
+    document.getElementById('rundownForm').onsubmit = function(e) {
         e.preventDefault();
         const rundownName = document.getElementById('rundownName').value.trim();
         if (!isValid(rundownName)) {
@@ -331,11 +334,11 @@ function add(ModalID) {
         if (rundownName != null && rundownName != "") {
             post('', { filebasename: rundownName }, 'post');
         }
-    });
+    };
 
-    document.getElementById('cancelForm').addEventListener('click', function() {
+    document.getElementById('cancelForm').onclick = function() {
         ModalOff(ModalID);
-    })
+    };
 
 } //add
 
@@ -348,7 +351,8 @@ function addshow(ModalID) {
     ModalOn(ModalID);
     
     document.getElementById('projectName').focus();
-    document.getElementById('projectForm').addEventListener('submit', function(e) {
+    // Assigned (not added): see add().
+    document.getElementById('projectForm').onsubmit = function(e) {
         e.preventDefault();
         const projectName = document.getElementById('projectName').value.trim();
         const projectFormat = document.querySelector('input[name="projectFormat"]:checked').value;
@@ -360,11 +364,11 @@ function addshow(ModalID) {
         if (projectName != null && projectName != "") {
             post('', { foldername: projectName, format: projectFormat }, 'post');
         }
-    });
+    };
 
-    document.getElementById('cancelForm').addEventListener('click', function() {
+    document.getElementById('cancelForm').onclick = function() {
         ModalOff(ModalID);
-    });
+    };
 
 } // addshow
 
@@ -613,21 +617,6 @@ function checkKey(e) {
     return;
 } //checkKey
 
-function clearAttributes(attName, attValue) {
-    // This is called from TGbuttonAction when TG Play button is
-    // pressed. This clears all found attName/attValues which
-    // forces the play/stop panel to show up upon focus.
-    // require ..... attribute name ("data-name") and value ("jack") to search for clearing
-    // returns ..... removes green arrow from TG list DOM
-    let TGrows = document.querySelectorAll('.itemrow');
-    TGrows.forEach(function (item) {
-        if (item.getAttribute(attName) == attValue) {
-            item.setAttribute(attName, '');
-            item.querySelector("#dragIcon").innerHTML = "&#9776"; // drag icon
-            item.querySelector("#dragIcon").classList.remove("green");
-        }
-    })
-} // clearAttributes ended
 
 function copyItemID(itemID, api='') {
     let currentHost = location.protocol+'//'+location.hostname+(location.port ? ':'+location.port: '');
@@ -688,31 +677,6 @@ function clearUsedChannels(ServerName='') {
     ajaxpost('/gc/clearPlayouts',data);
 } //clearUsedChannels
 
-function closePromo() {
-    // does just that and stores info to the localStorage so 
-    // the same promo will not be show...
-    let e = document.getElementById('promo');
-    localStorage.setItem('SPX_ClosedPromo', e.getAttribute('data-promo-name'));
-    e.style.display = 'none';
-}
-
-function CollectJSONFromDOM() {
-    // iterate DOM and collect data to an array of objects
-    // This is called by SaveNewSortOrder().
-    // console.log('Collecting JSON');
-    let JSONdata = [];
-    let Items = document.querySelectorAll('.itemrow');
-    Items.forEach(function (item) {
-        var dataname = item.getElementsByTagName("input")[0].value;
-        var datatitl = item.getElementsByTagName("input")[1].value;
-        var Item = {};
-        Item.f0 = dataname;
-        Item.f1 = datatitl;
-        JSONdata.push(Item)
-    })
-    // console.log(JSONdata);
-    return JSONdata;
-} // CollectJSONFromDOM ended
 
 function continueUpdateStop(command, itemrow='') {
     // request ..... command, itemrow (optional)
@@ -823,23 +787,18 @@ function delshow() {
         }
 } // delshow ended
 
-function delRow(e) {
-    // console.log('Would delete', e);
-    if (!e){return};
-    document.getElementById('itemList').removeChild(e);
-    // save data 
-    SaveNewSortOrder();
-} // delRow ended
 
 function duplicateRundown() {
     // Duplicate a rundown
-    data={};
+    let data={};
     let itemName = document.getElementById('lists').value;
     if (!itemName) {return}
     data.filename=itemName + '.json';
     data.foldname=document.getElementById("hidden_folder").value;
-    ajaxpost('/gc/duplicateRundown',data);
-    setTimeout(function(){ document.location = '/show/' + data.foldname; }, 500);
+    // Reload the list once the copy exists; on failure stay, with the reason shown.
+    ajaxpost('/gc/duplicateRundown',data).then(function (answer) {
+        if (answer !== null) document.location = '/show/' + data.foldname;
+    });
 } // duplicateRundown ended
 
 function duplicateRundownItem(rowitem) {
@@ -894,12 +853,6 @@ function duplicateRundownItem(rowitem) {
 
 } // duplicateRundownItem ended
 
-function edi() {
-    // Edit a datafile on disk.
-    // Called from edit button in lists page.
-    var filename = document.getElementById('lists').value;
-    document.location = '/shows/' + filename;
-} // edi ended
 
 function openRelpathFolder(itemrow) {
     // added in 1.1.1 - Open a file for editing.
@@ -976,13 +929,14 @@ function openImportDialog() {
 function filterProjects() {
     // Added in 1.1.0 - will hide/show items in the allProjects list
     var input, filterPhrase, projList, li, itemValue, i, txtValue;
+    let optionItems, lists = document.getElementById('lists');
     input = document.getElementById('projectFilter');
     filterPhrase = input.value.toUpperCase();
     projList = document.getElementById("allProjects");
     optionItems = projList.getElementsByTagName('option');
     lists.innerHTML=''; // clear
     for (i = 0; i < optionItems.length; i++) {
-      txtValue = optionItems[i].innerText;
+      txtValue = optionItems[i].textContent;
       let filters = filterPhrase.split(" ") 
       filters = filters.filter(f => f.length)   
       let shouldDisplay = true
@@ -991,7 +945,7 @@ function filterProjects() {
       })
       if (shouldDisplay || filters.length === 0) {
         var opt = document.createElement('option');
-        opt.innerHTML = txtValue;
+        opt.textContent = txtValue; // a folder name, not markup
         lists.appendChild(opt);
       }
     }
@@ -1041,8 +995,6 @@ function focusRow(rowitemOrIndex) {
     }
 
 
-
-
      setMasterButtonStates(TargetElement, 'from focusRow');
 } // focusRow ended
 
@@ -1067,12 +1019,8 @@ function getElementByEpoch(itemID) {
 
 
 function getIndexOfRowItem(rowitem) {
-    // Utility, gets a row element and returns it's index
-    document.querySelectorAll('.itemrow').forEach(function (item, i) {
-        if (rowitem = item) {
-            return i;
-        }
-    })
+    // Utility, gets a row element and returns it's index (-1: not a row)
+    return [...document.querySelectorAll('.itemrow')].indexOf(rowitem);
 } // getIndexOfRowItem ended
 
 async function appendSpxApiKey (data) {
@@ -1109,39 +1057,6 @@ async function appendSpxApiKey (data) {
         return data; // return URL with API key
     }
 } // appendSpxApiKey
-
-function getDomIndexByElementId(ElementId) {
-    // A utility to iterate all DOM items and return dom index of given ElementId
-    // request = ElementID
-    // returns = dom index of the given ElementID
-
-    for (let DomNro = 0; DomNro < document.querySelectorAll('.itemrow').length; DomNro++) {
-        if (document.querySelectorAll('.itemrow')[DomNro].id=='playlistitem' + String(ElementId))
-            {
-                // console.log('Found DomIndex ' + DomNro + ' for ElementID ' + String(ElementId) + '.');
-                return DomNro
-            };
-    }
-} // getDomIndexByElementId ended
-
-function getLayerFromProfile(buttonName) {
-    // Make JSON from profiledata string from a hidden field and search it...
-    // console.log('Searching layer for ' + buttonName);
-    // This is a utility which is called bu Vue when checking button states.
-    let profiledata = JSON.parse(document.getElementById('profiledata').value);
-    let prfName = document.getElementById('profname').innerText.toUpperCase();
-    for (var i = 0; i < profiledata.profiles.length; i++) {
-        let curName = profiledata.profiles[i].name.toUpperCase();
-        if (curName == prfName) {
-            let SRV = profiledata.profiles[i].templates[buttonName].server;
-            let CHA = profiledata.profiles[i].templates[buttonName].channel;
-            let LAY = profiledata.profiles[i].templates[buttonName].layer;
-            let CCG = SRV + " " + CHA + " " + LAY;
-            // console.log("Render layer of [" + buttonName + "] in profile [" + prfName + "] is [" + CCG + "].");
-            return CCG;
-        }
-    }
-} // getLayerFromProfile ended
 
 
 function handleRendererPopups(data) {
@@ -1331,9 +1246,6 @@ function nextItem(itemrow='') {
     working('Sending ' + data.command + ' request.');
     ajaxpost('/gc/playout',data);
 
-    //### DEBUG
-    return;
-
     // Check for function_onNext event (added in 1.1.4):
     let onNextField = itemrow.querySelector('[name="RundownItem[function_onNext]"]');
     // console.log('onNextField: ', data.command, onNextField);
@@ -1349,8 +1261,12 @@ function nextItem(itemrow='') {
         let eventCondtFF = itemrow.querySelector('[data-update=' + ConditFField + ']');
         if (eventCondtFF) { conditionVal = eventCondtFF.value; }
         setTimeout(function () {
-            // console.log('FunctionName:' + FunctionName);
-            window[FunctionName]([FunctionArgs, conditionVal, data.epoch]);
+            // As for onPlay: a missing function is reported, not thrown.
+            if (typeof window[FunctionName] === 'function') {
+                window[FunctionName]([FunctionArgs, conditionVal, data.epoch]);
+            } else {
+                showMessageSlider('Function "' + FunctionName + '" not found in current custom functions library file.', 'warn');
+            }
         }, parseInt(ExecuteDelay));
     }
 
@@ -1498,8 +1414,12 @@ function playItem(itemrow='', forcedCommand='', preventPlayout=false) {
         let eventCondtFF = itemrow.querySelector('[data-update=' + ConditFField + ']');
         if (eventCondtFF) { conditionVal = eventCondtFF.value; }
         setTimeout(function () {
-            // console.log('FunctionName:' + FunctionName);
-            window[FunctionName]([FunctionArgs, conditionVal, data.epoch]);
+            // As for onPlay: a missing function is reported, not thrown.
+            if (typeof window[FunctionName] === 'function') {
+                window[FunctionName]([FunctionArgs, conditionVal, data.epoch]);
+            } else {
+                showMessageSlider('Function "' + FunctionName + '" not found in current custom functions library file.', 'warn');
+            }
         }, parseInt(ExecuteDelay));
     }
 
@@ -1549,37 +1469,29 @@ function renameRundown() {
     if (!filename) {return}
     var foldname = document.getElementById("hidden_folder").value;
 
+    let newname;
     while(true){
-        newname = prompt("Rename rundown to?", filename).trim();
+        newname = prompt("Rename rundown to?", filename);
+        if (newname === null) { return } // cancelled
+        newname = newname.trim();
+        if (newname === "") { return }
         if ( isValid(newname) ) {
             break;
         } else {
             alert("Please enter a valid file name, no special characters.");
         }
     }
-    if (newname != null && newname != "") {
-        data={};
-        data.orgname = filename + '.json';
-        data.newname = newname;
-        data.foldnam = foldname;
-        ajaxpost('/gc/renameRundown',data);
-        setTimeout(function(){ document.location = '/show/' + foldname; }, 300);
-    }
+    let data={};
+    data.orgname = filename + '.json';
+    data.newname = newname;
+    data.foldnam = foldname;
+    // Reload the list once renamed; on failure stay, with the reason shown.
+    ajaxpost('/gc/renameRundown',data).then(function (answer) {
+        if (answer !== null) document.location = '/show/' + foldname;
+    });
 
 } // renameRundown ended
 
-function versInt(semver){
-    // Returns a numeric value representing "1.0.0" formatted semantic version string.
-    // This works as long as max value of each field is 99!
-    // Moved from view-home in 1.1.0
-    let parts = semver.split(".");
-    let MajorInt = parseInt(parts[0].trim())*100000
-    let MinorInt = parseInt(parts[1].trim())*1000
-    let PatchInt = parseInt(parts[2].trim())
-    let versInt  = (MajorInt + MinorInt + PatchInt);
-    // console.log('Semver ' + semver + ' = versInt ' + versInt);
-    return versInt
-  }
 
 function setItemButtonStates(itemrow, forcedCommand=''){
     // Utility function which will toggle play indicators in
@@ -1649,7 +1561,7 @@ function setItemButtonStates(itemrow, forcedCommand=''){
                 item.querySelector('[name="RundownItem[onair]"]').value='false';
                 item.querySelector('[data-spx-name="icon"]').classList.remove('playTrue');
                 item.querySelector('[data-spx-name="icon"]').classList.add('playFalse');
-                CancelOutTimerIfRunning(itemrow);
+                CancelOutTimerIfRunning(item); // the replaced item's auto-out
                 curExpandedPlay = item.querySelector('[data-spx-name="playbutton"]')
                 curExpandedPlay.innerText = curExpandedPlay.getAttribute('data-spx-playtext');
                 curExpandedPlay.classList.remove('bg_red');
@@ -1707,10 +1619,6 @@ function post(path, params, method) {
     form.submit();
 } // post ended
 
-function resizeInput() {
-    // changes headline1 width
-    this.style.width = (this.value.length + 1.2) + "ch";
-} // resizeInput ended
 
 async function revealItemID(button) {
     let item = button.closest('.itemrow')
@@ -1804,12 +1712,6 @@ function updateFormIndexes() {
     return IndexList
 } // updateFormIndexes ended
 
-function rundownPopup(mode) {
-    // get current url
-    let url = window.location.href;
-    url = url + '/light'
-    window.open(url);
-} // rundownPopup ended
 
 function SaveNewSortOrder() {
     // This will save the rundown opened in SPX, for instance when
@@ -1823,54 +1725,6 @@ function SaveNewSortOrder() {
    
 } // SaveNewSortOrder ended
 
-function saveTemplateItemChanges(elementID) {
-    // This is a utility function using Axios to POST
-    // A FORM to server and we need to update GUI / DOM
-    // accordingly.
-
-    // Note: items might be sorted, so must check actual index
-    // of called button.
-    let FormNro = getDomIndexByElementId(elementID)
-
-    working('Saving data from ElementID [' + elementID + '] = domIndex [' + FormNro + '] to server...');
-    // console.log('%c Saving data from ElementID [' + elementID + '] = domIndex [' + FormNro + '] to server...', 'background: #F0F; color: #000');
-    let urlPath='/gc/saveItemChanges';
-
-    data={};
-    data.DataFields=[];
-    const form = document.getElementById('form' + elementID);
-    iterator = -1;
-    [...form.elements].forEach((input,index) => {
-        if (input.getAttribute('data-role')=="userEditable")
-            {
-                let updatedObj = {}
-                updatedObj.field = input.getAttribute('data-update');
-                updatedObj.value = input.value;
-                data.DataFields.push(updatedObj)
-                iterator += 1;
-                // console.log('Looking for ' + 'datapreview_' + FormNro + '_' + iterator);
-                if (document.getElementById('datapreview_' + elementID + '_' + iterator))
-                {
-                    let temp1 = input.value.replace(/\n/g, ' ');  // remove \n globally to support text areas
-                    let temp2 = temp1.replace(/\r/g, '');            // remove \r globally to support text areas
-                    document.getElementById('datapreview_' + elementID + '_' + iterator).innerText=temp2;
-                }
-            }
-    });
-
-    data.rundownfile = document.getElementById('datafile').value;
-    data.TemplateIdx = FormNro; // sort order on file and in dom should correspond directly
-    spxRequest(urlPath, { data: data })
-    .then(function (answer) {
-        statusbar(answer);
-        working('');
-        ToggleExpand(elementID); // changed from domIndex to ElementID
-    })
-    .catch(function (error) {
-        working('');
-        reportRequestError(error);
-    });
-} // saveTemplateItemChanges
 
 function saveTemplateItemChangesByElement(itemrow) {
     working('Saving changed data to server...');
@@ -1911,7 +1765,7 @@ function saveTemplateItemChangesByElement(itemrow) {
         working('');
         reportRequestError(error);
     });
-} // saveTemplateItemChanges
+} // saveTemplateItemChangesByElement
 
 function showItemIDs(show=true) {
     // Show item ID's in GUI
@@ -2106,13 +1960,12 @@ function spx_system(cmd,servername='') {
             break;
     }
 
-    AJAXGET('/CCG/system/' + JSON.stringify(data));
+    if (data.command) AJAXGET('/CCG/system/' + JSON.stringify(data)); // (opening windows needs no server)
     if (data.reloadPage) {
-        document.getElementById('SmartPX_App').style.opacity = '0.4';
-        setTimeout('location.reload()', 1000);
+        document.body.style.opacity = '0.4'; // until the restarted server answers
+        setTimeout(function () { location.reload(); }, 1000);
     }
 } // end spx_system
-
 
 
 function e(ID) {
@@ -2154,16 +2007,6 @@ function spxInit() {
 
 } // end spxInit
 
-function setProfile(profileName) {
-    // FIXME: remove?
-    // change profile to profileName and save to localStorage
-    if (profileName == '') {
-        // retrieve from localStorage
-        profileName = localStorage.SPX_CT_ProfileName || '...';
-    }
-    document.getElementById('profname').innerText = profileName;
-    localStorage.SPX_CT_ProfileName = profileName;
-} // setProfile ended
 
 function statusbar(sMsg, sLevel="x") {
     /* Usage
@@ -2203,23 +2046,15 @@ function stopAll() {
         });
 } // stopAll
 
-function swap2HTMLntities(str){
-    // This fixes issue #5 re special characters
-    str = str.replace(/\\/g,    "&#92;") // html entity for backslash
-    str = str.replace(/"/g,     "&#34;") // html entity for dblquote
-    str = encodeURIComponent(str);       // handle the rest
-    return str;
-} // end swap2HTMLntities
-
 
 function tip(msg) {
     // request ..... 
     // returns ..... 
     // Describe the function here 
-    e = document.getElementById('statusbar') || null;
-    if (e) {
+    const bar = document.getElementById('statusbar'); // (not "e": see e())
+    if (bar) {
         document.getElementById('statusbar').innerText=msg;
-        event.stopPropagation();
+        window.event?.stopPropagation(); // none when called outside an event handler
         // playServerAudio('beep', 'We are in TIP function');
     }
 } // tip mgsed
@@ -2289,27 +2124,6 @@ function toggleTip(targetField, source, attr) {
     document.getElementById(targetField).innerText = source.getAttribute(attr);
 } // toggleTip
 
-function toggleActive(ServerName='') {
-    // Will enable / disable commands to the server
-    // CCG/disable {server:'OVERLAY, disable:false}
-    let e = document.getElementById('server'+ ServerName);
-    let targetState = false;
-    if (e && e.classList.contains('disabledServer')) {
-        // Enable
-        e.classList.remove('disabledServer')
-        targetState = false
-    } else {
-        // Disable
-        e.classList.add('disabledServer')
-        targetState = true
-    }
-
-    let data = {};
-    data.server       = ServerName;
-    data.disabled     = targetState;
-    working('Changing server connection state to [' + targetState + ']...');
-    ajaxpost('/CCG/disable',data);
-} // toggleActive
 
 function ToggleExpand(rowelement='') {
     if (!rowelement){
@@ -2390,7 +2204,6 @@ function playServerAudio(sfx,message=''){
     data.info  = message;
     ajaxpost('/gc/playaudio/', data)
 } // playServerAudio
-
 
 
 function working(StatusMsg){

@@ -8,7 +8,7 @@ function RenderFolder(data) { //controllerImportCSV
     return
     }
 
-  document.getElementById('curfolder').innerText = data.folder.split("\\").join("/");
+  document.getElementById('curfolder').textContent = data.folder.split("\\").join("/");
   document.getElementById("folderList").innerHTML="";
   document.getElementById("fileList").innerHTML="";
 
@@ -52,17 +52,8 @@ function RenderFolder(data) { //controllerImportCSV
 }
 
 
-function FileBrowserOn() {
-  document.getElementById("overlay").style.display = "block";
-}
-
-function FileBrowserOff() {
-  document.getElementById("overlay").style.display = "none";
-}
-
-
 function navigateDeeper(targetFolderName) {
-    let curFolder = document.getElementById('curfolder').innerText;
+    let curFolder = document.getElementById('curfolder').textContent;
     // console.log('Deeper',curFolder,targetFolderName);
     openFolder(curFolder, targetFolderName)
   }
@@ -104,7 +95,7 @@ function highlightFile(e) {
     // console.log(e.target.parentElement);
     setTimeout(function () { e.target.parentElement.classList.add('selectedFile'); }, 10);
     document.getElementById('btnChooseTemplate').style.opacity=1;
-    showMessage(e.target.innerText);
+    showMessage(e.target.textContent);
   }
 
 function applyFileSelection(e) {
@@ -115,7 +106,7 @@ function applyFileSelection(e) {
       fils[fi].classList.remove('selectedFile');
     }
     setTimeout(function () { e.target.parentElement.classList.add('selectedFile'); }, 10);
-    setTimeout(function () { openSelectedFiles(); }, 50);
+    setTimeout(function () { openSelectedCSVFile(); }, 50); // (openSelectedFiles() is the template browser's)
   }
 
 function openSelectedCSVFile() {
@@ -128,9 +119,9 @@ function openSelectedCSVFile() {
       data.command = 'importCSVdata';
       data.foldername = document.getElementById('foldername').value;
       data.filebasename = document.getElementById('filebasename').value;
-      data.curFolder = document.getElementById('curfolder').innerText;
+      data.curFolder = document.getElementById('curfolder').textContent;
       data.RundownFile = document.getElementById('datafile').value;
-      data.importFile = fils[fi].innerText;
+      data.importFile = fils[fi].textContent;
       post('', data, 'post');
       break;
     }
@@ -140,7 +131,7 @@ function openSelectedCSVFile() {
 function goUp() {
   // 1.1.0 - refactored navigation to use '..' for parent folder.
   // See also another goUp() function... Must merge these...
-  let currentFolder = document.getElementById('curfolder').innerText
+  let currentFolder = document.getElementById('curfolder').textContent
   let rootFolder = document.getElementById('assetsroot').value;
   openFolder(currentFolder, '..', rootFolder);
   return;
@@ -153,8 +144,8 @@ function goHome() {
 }
 
 function showMessage(msg) {
-  document.getElementById('browserMessage').innerText=msg;
-  setTimeout('document.getElementById(\'browserMessage\').innerText="";', 2000);
+  document.getElementById('browserMessage').textContent=msg;
+  setTimeout('document.getElementById(\'browserMessage\').textContent="";', 2000);
 }
 
 
@@ -168,7 +159,7 @@ function showMessage(msg) {
   var fo;
   for (fo = 0; fo < fols.length; fo++) {
       fols[fo].addEventListener("dblclick", function() {
-        navigateDeeper(this.innerText);
+        navigateDeeper(this.textContent);
       });
   }
 

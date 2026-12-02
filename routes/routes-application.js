@@ -83,11 +83,6 @@ router.get('/admin', spxAuth.CheckLogin, function (req, res) {
 	res.render('view-admin', { layout: false });
 }); // get /admin end
 
-router.get('/fileBrowser', spxAuth.CheckLogin, function (req, res) {
-	// added in 1.1.1
-	res.render('view-fileBrowser', { layout: false });
-}); // get /fileBrowser end
-
 router.get('/templates/empty.html', function (req, res) {
 	res.render('view-empty', { layout: false });
 }); // get /templates/empty.html end

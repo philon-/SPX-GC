@@ -39,7 +39,7 @@ function RenderFolder(data) {
 		return
 	}
 
-	document.getElementById('curfolder').innerText = data.folder.split("\\").join("/");
+	document.getElementById('curfolder').textContent = data.folder.split("\\").join("/");
 	document.getElementById("folderList").innerHTML = "";
 	document.getElementById("fileList").innerHTML = "";
 
@@ -92,18 +92,8 @@ function RenderFolder(data) {
 } // RenderFolder
 
 
-function FileBrowserOn() {
-	document.getElementById("overlay").style.display = "block";
-} // show file browser overlay
-
-
-function FileBrowserOff() {
-	document.getElementById("overlay").style.display = "none";
-} // hide file browser overlay
-
-
 function navigateDeeper(targetFolderName) {
-	let curFolder = document.getElementById('curfolder').innerText;
+	let curFolder = document.getElementById('curfolder').textContent;
 	openFolder(curFolder, targetFolderName)
 } // navigate deeper to the folder
 
@@ -167,7 +157,7 @@ function highlightFile(e) {
 	if (selectedItems.length > 0) {
 		document.getElementById('btnChooseTemplate').style.opacity = 1;
 		if (selectedItems.length == 1) {
-			showMessage(e.target.innerText + ' template selected.');
+			showMessage(e.target.textContent + ' template selected.');
 		} else {
 			showMessage(selectedItems.length + ' templates selected.');
 		}
@@ -194,7 +184,7 @@ function addExtra(controltype) {
 	let data = {};
 	data.command = 'addshowextra';
 	data.ftype = controltype;
-	data.curFolder = document.getElementById('curfolder').innerText;
+	data.curFolder = document.getElementById('curfolder').textContent;
 	data.showFolder = document.getElementById('showfolder').value;
 	post('', data, 'post');
 } // add button or togglebutton to the show
@@ -205,27 +195,20 @@ function addShowScript() {
 	let data = {};
 	data.command = 'addshowextrascript';
 	data.customscript = document.getElementById('customscript').value;
-	data.curFolder = document.getElementById('curfolder').innerText;
+	data.curFolder = document.getElementById('curfolder').textContent;
 	data.showFolder = document.getElementById('showfolder').value;
 	post('', data, 'post');
 } // addShowScript
 
 
-function openSelectedFile() {
-	// original single file selection
-	alert('FIXME: openSelectedFile() is not in use anymore.');
-	return;
-} // openSelectedFile
-
-
 function openSelectedFiles() {
 	let data = {};
-	data.curFolder = document.getElementById('curfolder').innerText;
+	data.curFolder = document.getElementById('curfolder').textContent;
 	data.showFolder = document.getElementById('showfolder').value;
 	data.templates = [];
 	var selectedTemplates = document.getElementsByClassName("selectedFile");
 	Array.prototype.forEach.call(selectedTemplates, function (el) {
-		data.templates.push(el.innerText);
+		data.templates.push(el.textContent);
 	});
 
 
@@ -249,7 +232,7 @@ function openSelectedFiles() {
 function goUp() {
 	// 1.1.0 - refactored navigation to use '..' for parent folder.
 	// See also another goUp() function... Must merge these at some point...
-	let currentFolder = document.getElementById('curfolder').innerText
+	let currentFolder = document.getElementById('curfolder').textContent
 	let rootFolder = document.getElementById('templateroot').value;
 	openFolder(currentFolder, '..', rootFolder);
 	return;
@@ -264,9 +247,9 @@ function goHome() {
 
 
 function showMessage(msg) {
-	document.getElementById('browserMessage').innerText = msg;
+	document.getElementById('browserMessage').textContent = msg;
 	clearTimeout(showMessageTimer);
-	showMessageTimer = setTimeout('document.getElementById("browserMessage").innerText="";', 2000);
+	showMessageTimer = setTimeout('document.getElementById("browserMessage").textContent="";', 2000);
 } // showMessage
 
 
@@ -281,14 +264,14 @@ function toggleAll() {
 		});
 		document.getElementById('btnChooseTemplate').style.opacity = 1;
 		showMessage('All ' + allItems.length + ' templates selected.');
-		document.getElementById('allToggle').innerText = document.getElementById('allToggle').getAttribute('data-none-label');
+		document.getElementById('allToggle').textContent = document.getElementById('allToggle').getAttribute('data-none-label');
 	} else {
 		// most selected, so deselect all
 		Array.prototype.forEach.call(allItems, function (el) {
 			el.classList.remove('selectedFile')
 		});
 		document.getElementById('btnChooseTemplate').style.opacity = 0.2;
-		document.getElementById('allToggle').innerText = document.getElementById('allToggle').getAttribute('data-all-label');
+		document.getElementById('allToggle').textContent = document.getElementById('allToggle').getAttribute('data-all-label');
 		showMessage('');
 	}
 } // toggleAll
@@ -304,7 +287,7 @@ function applyFileBrowserHandlers() {
 	var fo;
 	for (fo = 0; fo < fols.length; fo++) {
 		fols[fo].addEventListener("dblclick", function () {
-			navigateDeeper(this.innerText);
+			navigateDeeper(this.textContent);
 		});
 	}
 

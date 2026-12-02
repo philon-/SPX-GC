@@ -762,6 +762,17 @@
             empty.classList.add("optionEmpty");
             document.getElementById('rundownSelector').appendChild(empty);
           });
+        })
+        .catch(function (error) {
+          // Not every SPX edition lists all rundowns (501 in SPX Solo):
+          // then the list has just the open rundown.
+          console.log('No rundown list: ' + error.message);
+          let rundown = document.getElementById('filebasename').value;
+          let rd = document.createElement('option');
+          rd.value = document.getElementById('foldername').value + '/' + rundown;
+          rd.textContent = rundown;
+          rd.selected = true;
+          document.getElementById('rundownSelector').replaceChildren(rd);
         });
       
       resizePreview();

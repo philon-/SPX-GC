@@ -355,7 +355,8 @@
             let renderTarget = setTarget(LayerNro, projectFormat)
             let formattedJSON = formatJSONAndSetDomFields(fieldData, renderTarget);
             if (projectFormat === "OGRAF") {
-                updateItem()
+                // The graphic playing on the layer gets the new data.
+                graphicInstances[renderTarget]?.updateAction({ data: JSON.parse(formattedJSON || '{}') });
             } else {
                 document.getElementById(renderTarget).contentWindow?.update(formattedJSON);
             }
@@ -492,7 +493,7 @@
                     break;
 
                 case 'updateTemplate':
-                    projectFormat = incomingData.projectFormat || 'OGRAF'; // default value
+                    projectFormat = incomingData.projectFormat || 'SPX'; // default value, as for the other commands
                     LayerNro = validateLayerNro(data.webplayout);
                     setTimeout(function(){ updateLayer(data.webplayout, data.fields, projectFormat); }, 10);
                     break;
@@ -506,7 +507,9 @@
 
                 case 'customAction':
                     LayerNro = validateLayerNro(data.webplayout)
-                    graphicInstances['div' + LayerNro].customAction({id: incomingData.id})
+                    if (!LayerNro) { return }
+                    graphicInstances['div' + LayerNro]?.customAction({id: incomingData.id})
+                    break;
 
 
                 case 'invokeFunction':
@@ -537,13 +540,14 @@
                                 console.warn('Function "' + myFunction + '" not found on layer ' + LayerNro + '. Verify function and loaded template.');
                             }
 
-                            let ografLayer = document.getElementById('div' + LayerNro)
-                            let ografFrame = ografLayer.querySelector('.ografRenderTarget').querySelector('iframe')
-                            let ografContent = ografFrame.contentWindow
-                            if (typeof ografContent[myFunction] === "function") {
-                                ografContent[myFunction](myParamets);
-                            } else {
-                                console.warn('Function "' + myFunction + '" not found on OGraf ' + LayerNro + '. Verify function and loaded graphic.');
+                            // An OGraf graphic on the layer, if there is one.
+                            let ografContent = document.querySelector('#div' + LayerNro + ' .ografRenderTarget iframe')?.contentWindow;
+                            if (ografContent) {
+                                if (typeof ografContent[myFunction] === "function") {
+                                    ografContent[myFunction](myParamets);
+                                } else {
+                                    console.warn('Function "' + myFunction + '" not found on OGraf ' + LayerNro + '. Verify function and loaded graphic.');
+                                }
                             }
 
                         } else {

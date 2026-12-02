@@ -1,6 +1,5 @@
 // Requests from SPX pages to the SPX server, with one way of reporting
-// failures. Loaded before spx_gc.js (and spx_fileBrowser.js) on every page
-// that uses them.
+// failures. Loaded before spx_gc.js on every page that uses them.
 //
 // Uses XMLHttpRequest, so it needs nothing else on the page (the renderer
 // page has no axios).
@@ -71,7 +70,7 @@ function ajaxpost(urlPath, data, prepopulated = 'false') {
         .then(function (answer) {
             done();
             if (typeof statusbar === 'function') statusbar(answer);
-            else if (answer) console.log('Post response', answer);
+            else if (answer) console.log('Post response', answer); // a page without a status bar
             return answer;
         })
         .catch(function (error) {
