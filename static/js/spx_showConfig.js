@@ -130,14 +130,14 @@ function openFolder(fromFolder, toFolder, rootFolder = '') {
 	for (fi = 0; fi < fils.length; fi++) {
 		fils[fi].classList.remove('selectedFile');
 	}
-	axios.post('/api/browseFiles', {
+	spxRequest('/api/browseFiles', { data: {
 		curFolder: fromFolder,
 		tgtFolder: toFolder,
 		rootFolder: rootFolder,
 		extension: extension
-	})
-		.then(function (response) {
-			RenderFolder(response.data);
+	} })
+		.then(function (answer) {
+			RenderFolder(answer);
 
 		})
 		.catch(function (error) {

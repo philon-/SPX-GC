@@ -20,15 +20,15 @@ async function fetchData(url) {
     try {
         console.log('source: ' + url );
 
-        axios.post('/api/browseFiles', {
+        spxRequest('/api/browseFiles', { data: {
             curFolder: fromFolder,
             tgtFolder: toFolder,
             rootFolder: rootFolder,
             extension: 'CSV'
-          })
-            .then(function (response) {
+          } })
+            .then(function (answer) {
                 // console.log(response);
-                RenderFolder(response.data); // controllerImportCSV
+                RenderFolder(answer); // controllerImportCSV
     
             })
             .catch(function (error) {

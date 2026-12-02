@@ -77,15 +77,15 @@ function openFolder(fromFolder, toFolder, rootFolder='') {
       fils[fi].classList.remove('selectedFile');
     }
     // console.log('Opening folder ' + folderName);
-    axios.post('/api/browseFiles', {
+    spxRequest('/api/browseFiles', { data: {
         curFolder: fromFolder,
         tgtFolder: toFolder,
         rootFolder: rootFolder,
         extension: 'CSV'
-      })
-        .then(function (response) {
+      } })
+        .then(function (answer) {
             // console.log(response);
-            RenderFolder(response.data); // controllerImportCSV
+            RenderFolder(answer); // controllerImportCSV
 
         })
         .catch(function (error) {

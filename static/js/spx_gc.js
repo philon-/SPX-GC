@@ -298,49 +298,7 @@ function addAllTemplatesToRundown() {
   post('', data, 'post');
 } // addAllTemplatesToRundown
 
-function ajaxpost(urlPath, data, prepopulated='false'){
-    // This is a utility function using Axios to POST
-    // stuff to server. Here we handle response and 
-    // status bar etc...
-    // 
-    // Prepopulated -flag prevents reading content
-    // from json files and submits values as-is; 
-    // this is used by show- and global extras.
-
-    if (prepopulated=='true'){
-        // console.log('Prepop YES');
-        data.prepopulated="true"
-    }else{
-        // console.log('Prepop NO');
-        data.prepopulated="false"
-    };
-
-    axios.post(urlPath, data)
-    .then(function (response) {
-        statusbar(response.data);
-        working('');
-    })
-    .catch(function (error) {
-        working('');
-        if (error.response) {
-            // statusbar('SPX server returned error, see console and logs','error')
-            statusbar(error.response.data,'error')
-            showMessageSlider(error.response.data, 'error')
-            // msg, type='info', persist=false
-            console.log(error.response.data);
-            console.log(error.response.status);
-            console.log(error.response.headers);
-        } else if (error.request) {
-            statusbar('SPX server connection error','error')
-            console.log(error.request);
-        } else {
-          // Something happened in setting up the request that triggered an Error
-          statusbar('SPX request error, see console','warn')
-          console.log('Error', error.message);
-        }
-        console.log(error.config);
-      });
-} // ajaxpost ended
+// ajaxpost() is in spx_request.js.
 
 // Filename validation for project/rundown prompts
 // Added in 1.3.0
@@ -410,28 +368,17 @@ function addshow(ModalID) {
 
 } // addshow
 
-async function AJAXGET(URL) {
+function AJAXGET(URL) {
     // Sends a GET request to server.
-    // Async keyword added in 1.0.15.
     // require ..... URL (such as '/api/openFileFolder?openFolderOnly=csv' )
-    // returns ..... true/false based on HTTP status codes, such as
-    //               200 OK
-    //               409 Conflict
-    var xmlhttp = new XMLHttpRequest();
-    xmlhttp.onreadystatechange = function () {
-        if (this.readyState == 4 && this.status == 200) {
-            if (this.responseText) {
-                // console.log('AJAX completed succesfully: ' + this.responseText)
-                return true
-            }
+    // returns ..... a promise of true (answered 2xx) or false
+    return spxRequest(URL).then(
+        function () { return true; },
+        function (error) {
+            console.log('Ajax error, status: ' + error.status + ': ' + error.message);
+            return false;
         }
-        if (this.readyState == 4 && this.status != 200) {
-            console.log('Ajax error, status: ' + this.status + ', state: ' + this.readyState);
-            return false
-        }
-    };
-    xmlhttp.open("GET", URL);
-    xmlhttp.send();
+    );
 } // AJAXGET ended
 
 function applyTextEditChanges(event, e) {
@@ -802,7 +749,7 @@ async function revealItemLayer(button) {
         newValue = Math.min(newValue, 5); // enforce max limit of 5
         let file = document.getElementById('datafile').value;
         let URL  = '/api/v1/changeItemData?' + new URLSearchParams({ rundownfile: file, ID: ID, key: 'webplayout', newValue: newValue })
-        axios.get(URL)
+        spxRequest(URL)
         .then(function (response) {
             if (wasOverLimit) {
                 showMessageSlider('Item webplay layer must be 5 or less, changed to 5 ', "warn")
@@ -857,8 +804,9 @@ function del() {
     let foldname = document.getElementById("hidden_folder").value;
 
     if (confirm('SURE?! Delete "' + filename + '" and all it\'s data?')) {
-        fetch('/show/' + foldname + "/" + filename, { method: 'DELETE' });
-        setTimeout(function(){ document.location = '/show/' + foldname; }, 500);
+        spxRequest('/show/' + foldname + "/" + filename, { method: 'DELETE' })
+        .catch(function (error) { alert('Could not delete "' + filename + '": ' + error.message); })
+        .then(function () { document.location = '/show/' + foldname; });
     }
 } // del ended
 
@@ -866,12 +814,12 @@ function delshow() {
     // Shows -view
     // Delete a folder from disk.
     // Called from delete button in shows page.
-    // setTimeot - since we do it the AJAX style.
     var foldername = document.getElementById('lists').value;
     if (foldername==""){return};
     if (confirm('SURE?! Delete "' + foldername + '" and all it\'s data?')) {
-        fetch('/shows/' + foldername, { method: 'DELETE' });
-        setTimeout(function(){ document.location = '/shows'; }, 500);
+        spxRequest('/shows/' + foldername, { method: 'DELETE' })
+        .catch(function (error) { alert('Could not delete "' + foldername + '": ' + error.message); })
+        .then(function () { document.location = '/shows'; });
         }
 } // delshow ended
 
@@ -1776,7 +1724,7 @@ async function revealItemID(button) {
         let URL  = '/api/v1/changeItemID?' + new URLSearchParams({ rundownfile: file, ID: ID, newID: newID })
         let IDchanged
 
-        axios.get(URL)
+        spxRequest(URL)
         .then(function (response) {
             showMessageSlider('Item renamed to ' + newID + '. Reload recommended.')
             item.setAttribute('data-spx-epoch', newID);
@@ -1805,7 +1753,7 @@ async function revealItemTiming(button) {
     if (newValue != null && newValue != curValue) {
         let file = document.getElementById('datafile').value;
         let URL  = '/api/v1/changeItemData?' + new URLSearchParams({ rundownfile: file, ID: ID, key: 'out', newValue: newValue })
-        axios.get(URL)
+        spxRequest(URL)
         .then(function (response) {
             showMessageSlider('Item out mode changed to ' + newValue)
             button.textContent = newValue;
@@ -1912,31 +1860,16 @@ function saveTemplateItemChanges(elementID) {
 
     data.rundownfile = document.getElementById('datafile').value;
     data.TemplateIdx = FormNro; // sort order on file and in dom should correspond directly
-    axios.post(urlPath,data,
-        {
-            // headers: { 'Content-Type': 'multipart/form-data' }
-        })
-    .then(function (response) {
-        statusbar(response.data);
+    spxRequest(urlPath, { data: data })
+    .then(function (answer) {
+        statusbar(answer);
         working('');
         ToggleExpand(elementID); // changed from domIndex to ElementID
     })
     .catch(function (error) {
         working('');
-        if (error.response) {
-            statusbar(error.response.data,'error')
-            console.log(error.response.data);
-            console.log(error.response.status);
-            console.log(error.response.headers);
-        } else if (error.request) {
-            statusbar('SPX server connection error','error')
-            console.log(error.request);
-        } else {
-          statusbar('SPX request error, see console','warn')
-          console.log('Error', error.message);
-        }
-        console.log(error.config);
-      });
+        reportRequestError(error);
+    });
 } // saveTemplateItemChanges
 
 function saveTemplateItemChangesByElement(itemrow) {
@@ -1964,32 +1897,20 @@ function saveTemplateItemChangesByElement(itemrow) {
 
     data.rundownfile = document.getElementById('datafile').value;
     data.epoch = itemrow.getAttribute("data-spx-epoch");
-    axios.post('/gc/saveItemChanges',data, {})
-    .then(function (response) {
-        statusbar(response.data[0]);
+    spxRequest('/gc/saveItemChanges', { data: data })
+    .then(function (answer) {
+        statusbar(answer[0]);
 
         // the 2nd item from response is the html snippet for the GUI (improved in 1.0.7)
-        itemrow.querySelector('.truncate').innerHTML = response.data[1]; 
+        itemrow.querySelector('.truncate').innerHTML = answer[1]; 
         
         working('');
         ToggleExpand(itemrow);
     })
     .catch(function (error) {
         working('');
-        if (error.response) {
-            statusbar(error.response.data,'error')
-            console.log(error.response.data);
-            console.log(error.response.status);
-            console.log(error.response.headers);
-        } else if (error.request) {
-            statusbar('SPX server connection error','error')
-            console.log(error.request);
-        } else {
-          statusbar('SPX request error, see console','warn')
-          console.log('Error', error.message);
-        }
-        console.log(error.config);
-      });
+        reportRequestError(error);
+    });
 } // saveTemplateItemChanges
 
 function showItemIDs(show=true) {

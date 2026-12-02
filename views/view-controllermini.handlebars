@@ -13,6 +13,7 @@
   <script src="/js/socket.io.js"></script>
   <script src="/js/vanilla-js-tooltip.js"></script>
   <!-- <script src="/js/spx_controllerImportFunctions.js"></script> -->
+  <script src="/js/spx_request.js"></script>
   <script src="/js/spx_gc.js"></script>
   <script src="/js/anime.min.js"></script>
   <script src="/js/lib/vanilla-picker.csp.min.js"></script> <!-- added in 1.1.1 -->
@@ -732,8 +733,7 @@
       }
 
       // POPULATE RUNDOWN LIST
-      let projects = fetch('/api/v1/allrundowns')
-        .then(response => response.json())
+      spxRequest('/api/v1/allrundowns')
         .then(projects => {
           document.getElementById('rundownSelector').innerHTML = '';
           projects.forEach(function(project, index) {
