@@ -522,13 +522,13 @@ router.post('/show/:foldername/config', spxAuth.CheckLogin, async (req, res) => 
 					let templates = JSON.parse(req.body.templates || []);
 					templates.forEach((template, index) => {
 						TemplatePath = path.join(curFolder, template).trim();
-						addTemplateToProfile(profileData, TemplatePath, showFolder, curFolder, replaceIndex)
+						addTemplateToProfile(profileData, TemplatePath, curFolder, replaceIndex)
 					});
 					break;
 
 				case 'addtemplate':
 					// ADD (or RE-IMPORT) A TEMPLATE
-					addTemplateToProfile(profileData, TemplatePath, showFolder, curFolder, replaceIndex)
+					addTemplateToProfile(profileData, TemplatePath, curFolder, replaceIndex)
 					break;
 
 				case 'addshowextra':
@@ -1392,20 +1392,83 @@ function templateRelpath(templatePath) {
 	return '/' + rel.split(path.sep).join('/');
 }
 
-function addOgrafTemplateToProfile(profileData, TemplatePath, showFolder, curFolder, replaceIndex = null) {
-	// console.log("addOgrafTemplateToProfile called with TemplatePath:", TemplatePath);
+// Imports a template into profileData.templates: added at the end, or
+// replacing templates[replaceIndex] when re-importing. An HTML template
+// defines itself with window.SPXGCTemplateDefinition; an OGraf template
+// (*.ograf.json) is converted from its manifest.
+function addTemplateToProfile(profileData, templatePath, curFolder, replaceIndex = null) {
+	const templatesRoot = path.join(spx.getStartUpFolder(), 'ASSETS', 'templates');
 	if (replaceIndex) {
-		// when replacing, the path does not come with absolute path, must append
-		TemplatePath = path.join(spx.getStartUpFolder(), 'ASSETS', 'templates', TemplatePath)
-		global.LastBrowsedTemplateFolder = path.join(spx.getStartUpFolder(), 'ASSETS', 'templates', curFolder); // Bugfix added in 1.1.1
+		// A re-import names the template relative to ASSETS/templates.
+		templatePath = path.join(templatesRoot, templatePath);
+		global.LastBrowsedTemplateFolder = path.join(templatesRoot, curFolder); // Bugfix added in 1.1.1
 	} else {
-		// we are adding (not re-importing) so this works
 		global.LastBrowsedTemplateFolder = curFolder;
 	}
+	const file = templateFileInside(templatePath);
+	const relpath = templateRelpath(templatePath);
+	const isOgraf = templatePath.toLowerCase().endsWith('.ograf.json');
 
-	let rawJson = fs.readFileSync(templateFileInside(TemplatePath), 'utf8');
-	let ografJson = JSON.parse(rawJson);
+	const definition = isOgraf ? ografTemplateDefinition(file, relpath) : htmlTemplateDefinition(file);
+	if (!definition.DataFields || definition.DataFields.length === 0) {
+		definition.DataFields = [{ ftype: 'instruction', value: 'No editable fields' }];
+	}
+	definition.relpath = relpath;
 
+	profileData.templates = profileData.templates || [];
+	if (replaceIndex) {
+		profileData.templates[replaceIndex] = definition;
+	} else {
+		profileData.templates.push(definition);
+	}
+	if (!isOgraf) collectProjectVariables(profileData);
+	return profileData;
+} // addTemplateToProfile ended
+
+// "1" to "5": the layer as a string, at most 5; `fallback` when missing or
+// not a number.
+function layerOrDefault(value, fallback) {
+	const layer = parseInt(value);
+	return value && !Number.isNaN(layer) ? String(Math.min(5, layer)) : fallback;
+}
+
+// The SPXGCTemplateDefinition an HTML template sets when its scripts run.
+function htmlTemplateDefinition(file) {
+	let importMessage = '\n\n- SPX TEMPLATE IMPORT NOTIFICATION --------------------------------\n';
+	importMessage += ' Potential errors below this notification are from the template:\n';
+	importMessage += ' ' + file + '\n\n';
+	importMessage += ' onLoad() or other root functions in the template MAY yield errors\n';
+	importMessage += ' or other messages during import and these can usually be ignored\n';
+	importMessage += ' safely. For more info search SPX KnowledgeBase for "Import errors".\n';
+	importMessage += '-------------------------------------------------------------------\n';
+	console.log(importMessage);
+	logger.verbose('Added template: ' + file);
+
+	const dom = new JSDOM(fs.readFileSync(file, 'utf8'), { runScripts: 'dangerously' });
+	const definition = dom.window.SPXGCTemplateDefinition; // Mandatory!
+	// Stops the template's timers and animations: the page is only
+	// loaded to read its definition.
+	dom.window.close();
+	if (!definition || typeof definition !== 'object') {
+		throw new TemplateDefinitionMissing('No SPXGCTemplateDefinition in ' + file);
+	}
+
+	if (!definition.description) definition.description = '';
+	if (!definition.playserver) definition.playserver = '-';
+	if (!definition.playchannel) definition.playchannel = '1';
+	definition.playlayer = layerOrDefault(definition.playlayer, '5');
+	definition.webplayout = layerOrDefault(definition.webplayout, '5');
+	if (!definition.onair) definition.onair = 'false';
+	if (!definition.out) definition.out = 'manual';
+	if (!definition.dataformat) definition.dataformat = 'json';
+	if (!definition.uicolor) definition.uicolor = '0';
+	definition.imported = String(Date.now());
+	return definition;
+}
+
+// A template definition made from an OGraf manifest.
+function ografTemplateDefinition(file, relpath) {
+	const ografJson = JSON.parse(fs.readFileSync(file, 'utf8'));
 
 	// Convert schema.properties to DataFields
 	const properties = ografJson.schema?.properties || {};
@@ -1496,128 +1559,29 @@ function addOgrafTemplateToProfile(profileData, TemplatePath, showFolder, curFol
 		})
 	}
 
-	const SPXGCTemplateDefinition = {
+	return {
 		description: ografJson.description || '',
 		DataFields: DataFields,
 		steps: ografJson.stepCount || 1,
 		playserver: ografJson.v_spx?.playserver || "OVERLAY",
 		playchannel: ografJson.v_spx?.playchannel || "1",
-		playlayer: spx.max5(ografJson.v_spx?.playlayer) || "1",
-		webplayout: spx.max5(ografJson.v_spx?.webplayout) || "1",
+		playlayer: layerOrDefault(ografJson.v_spx?.playlayer, "1"),
+		webplayout: layerOrDefault(ografJson.v_spx?.webplayout, "1"),
 		out: ografJson.v_spx?.out || "manual",
 		uicolor: ografJson.v_spx?.uicolor || "0",
 		ografProps: {
 			id: ografJson.id,
 			version: ografJson.version,
+			// The graphic's module, next to the manifest.
+			graphicPath: relpath.replace(/\/[^\/]+\.ograf\.json$/i, '') + '/' + ografJson.main,
 		},
 		imported: String(Date.now())
 	};
-
-	if (!SPXGCTemplateDefinition.DataFields || SPXGCTemplateDefinition.DataFields.length === 0) {
-		let emptyData = {}
-		emptyData.ftype = 'instruction'
-		emptyData.value = 'No editable fields'
-		SPXGCTemplateDefinition.DataFields = [emptyData];
-	}
-
-	let relpath = templateRelpath(TemplatePath);
-	SPXGCTemplateDefinition.relpath = relpath;
-
-	if (relpath && relpath.match(/\/[^\/]+\.ograf\.json$/)) {
-		relpath = relpath.replace(/\/[^\/]+\.ograf\.json$/, '');
-	}
-	const graphicPath = relpath + '/' + ografJson.main;
-	SPXGCTemplateDefinition.ografProps.graphicPath = graphicPath;
-
-	if (profileData.templates) {
-		if (replaceIndex) {
-			profileData.templates[replaceIndex] = SPXGCTemplateDefinition;
-		} else {
-			profileData.templates.push(SPXGCTemplateDefinition);
-		}
-	} else {
-		profileData.templates = [SPXGCTemplateDefinition];
-	}
-
-	return profileData;
 }
 
-function addTemplateToProfile(profileData, TemplatePath, showFolder, curFolder, replaceIndex = null) {
-	if (TemplatePath.toLowerCase().endsWith(".ograf.json")) {
-		profileData = addOgrafTemplateToProfile(profileData, TemplatePath, showFolder, curFolder, replaceIndex);
-		return profileData;
-	}
-
-	let SPXGCTemplateDefinition = null;
-	let gddDefinition = null; // Graphics Data Definition
-	let spxDefinition = null; // SPX Template Definition
-
-	if (replaceIndex) {
-		TemplatePath = path.join(spx.getStartUpFolder(), 'ASSETS', 'templates', TemplatePath)
-		global.LastBrowsedTemplateFolder = path.join(spx.getStartUpFolder(), 'ASSETS', 'templates', curFolder); // Bugfix added in 1.1.1
-	} else {
-		global.LastBrowsedTemplateFolder = curFolder;
-	}
-
-	logger.verbose('Added template: ' + TemplatePath);
-	let templateContents = fs.readFileSync(templateFileInside(TemplatePath), "utf8")
-	let templatehtml = templateContents.toString();
-
-	let importMessage = '\n\n- SPX TEMPLATE IMPORT NOTIFICATION --------------------------------\n';
-	importMessage += ' Potential errors below this notification are from the template:\n';
-	importMessage += ' ' + TemplatePath + '\n\n';
-	importMessage += ' onLoad() or other root functions in the template MAY yield errors\n';
-	importMessage += ' or other messages during import and these can usually be ignored\n';
-	importMessage += ' safely. For more info search SPX KnowledgeBase for "Import errors".\n';
-	importMessage += '-------------------------------------------------------------------\n';
-	console.log(importMessage)
-	const dom = new JSDOM(templatehtml, { runScripts: "dangerously" });
-	SPXGCTemplateDefinition = dom.window.SPXGCTemplateDefinition; // Mandatory!
-	if (!SPXGCTemplateDefinition || typeof SPXGCTemplateDefinition !== 'object') {
-		throw new TemplateDefinitionMissing('No SPXGCTemplateDefinition in ' + TemplatePath);
-	}
-
-	if (!SPXGCTemplateDefinition.description) { SPXGCTemplateDefinition.description = "" };
-	if (!SPXGCTemplateDefinition.playserver) { SPXGCTemplateDefinition.playserver = "-" };
-	if (!SPXGCTemplateDefinition.playchannel) { SPXGCTemplateDefinition.playchannel = "1" };
-	if (!SPXGCTemplateDefinition.playlayer) { SPXGCTemplateDefinition.playlayer = "5" };
-	if (!SPXGCTemplateDefinition.webplayout) { SPXGCTemplateDefinition.webplayout = "5" };
-	if (!SPXGCTemplateDefinition.onair) { SPXGCTemplateDefinition.onair = "false" };
-	if (!SPXGCTemplateDefinition.out) { SPXGCTemplateDefinition.out = "manual" };
-	if (!SPXGCTemplateDefinition.dataformat) { SPXGCTemplateDefinition.dataformat = "json" };
-	if (!SPXGCTemplateDefinition.uicolor) { SPXGCTemplateDefinition.uicolor = "0" };
-	if (!SPXGCTemplateDefinition.webplayout) { SPXGCTemplateDefinition.webplayout = "5" };
-	if (!SPXGCTemplateDefinition.playlayer) { SPXGCTemplateDefinition.playlayer = "5" };
-
-	if (parseInt(SPXGCTemplateDefinition.webplayout) > 5) {
-		SPXGCTemplateDefinition.webplayout = "5";
-	}
-
-	if (parseInt(SPXGCTemplateDefinition.playlayer) > 5) {
-		SPXGCTemplateDefinition.playlayer = "5";
-	}
-
-	SPXGCTemplateDefinition.imported = String(Date.now());
-
-	if (!SPXGCTemplateDefinition.DataFields || SPXGCTemplateDefinition.DataFields.length === 0) {
-		let emptyData = {}
-		emptyData.ftype = 'instruction'
-		emptyData.value = 'No editable fields'
-		SPXGCTemplateDefinition.DataFields = [emptyData];
-	}
-
-	SPXGCTemplateDefinition.relpath = templateRelpath(TemplatePath);
-
-	if (profileData.templates) {
-		if (replaceIndex) {
-			profileData.templates[replaceIndex] = SPXGCTemplateDefinition;
-		} else {
-			profileData.templates.push(SPXGCTemplateDefinition);
-		}
-	} else {
-		profileData.templates = [SPXGCTemplateDefinition];
-	}
-
+// Gathers the project variables (fields with a prvar) of all templates
+// into profileData.variables.
+function collectProjectVariables(profileData) {
 	profileData.templates.forEach(function (template, index) {
 		template.DataFields.forEach(function (field, index) {
 			if (field.prvar) {
@@ -1652,8 +1616,7 @@ function addTemplateToProfile(profileData, TemplatePath, showFolder, curFolder, 
 			}
 		})
 	})
-	return profileData;
-} // addTemplateToProfile ended
+}
 
 
 async function GetTextFileData(fileref) {

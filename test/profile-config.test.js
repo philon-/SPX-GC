@@ -7,8 +7,9 @@
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const http = require('node:http');
 const path = require('node:path');
-const { startServer } = require('./helpers/spx-server');
+const { startServer, sleep } = require('./helpers/spx-server');
 const { postForm } = require('./helpers/http');
 
 const PROJECT = 'MyFirstProject';
@@ -227,6 +228,73 @@ describe('Project settings', () => {
     assert.equal(res.status, 302);
     assert.equal(res.headers.get('location'), `/show/${PROJECT}/config?ERR=templateDefinitionMissing`);
     assert.equal(fs.readFileSync(profileFile, 'utf8'), before);
+  });
+
+  // Third-party OGraf graphics have no SPX settings (v_spx) in their
+  // manifest. Their layers used to be imported as "NaN".
+  it('importing an OGraf template without SPX settings gives it the default layers', async () => {
+    const before = fs.readFileSync(profileFile, 'utf8');
+    const folder = path.join(spx.dir, 'ASSETS', 'templates', 'plainograf');
+    fs.mkdirSync(folder, { recursive: true });
+    const manifest = {
+      id: 'example-lower-third',
+      version: '1.0.0',
+      name: 'Lower third',
+      main: 'lower.mjs',
+      schema: { type: 'object', properties: { name: { type: 'string', title: 'Name', default: 'Ada' } } },
+    };
+    fs.writeFileSync(path.join(folder, 'Lower.ograf.json'), JSON.stringify(manifest));
+    const res = await config({ command: 'addtemplate', curFolder: folder.split(path.sep).join('/'), template: 'Lower.ograf.json' });
+    assertBackToSettings(res);
+    const added = profile().templates.at(-1);
+    assert.deepEqual([added.playserver, added.playchannel, added.playlayer, added.webplayout], ['OVERLAY', '1', '1', '1']);
+    assert.equal(added.relpath, '/plainograf/Lower.ograf.json');
+    assert.equal(added.ografProps.graphicPath, '/plainograf/lower.mjs');
+    assert.deepEqual(added.DataFields.map((f) => [f.field, f.ftype, f.value]), [['name', 'textfield', 'Ada']]);
+    fs.writeFileSync(profileFile, before);
+  });
+
+  // The server loads an HTML template (scripts and all) only to read its
+  // definition. Its timers used to keep running in the server afterwards.
+  it("importing an HTML template stops the template's own timers", async () => {
+    const before = fs.readFileSync(profileFile, 'utf8');
+    const ticks = [];
+    const counter = http.createServer((req, res) => {
+      ticks.push(req.url);
+      res.setHeader('Access-Control-Allow-Origin', '*');
+      res.end('ok');
+    });
+    await new Promise((resolve) => counter.listen(0, '127.0.0.1', resolve));
+    try {
+      const folder = path.join(spx.dir, 'ASSETS', 'templates', 'ticking');
+      fs.mkdirSync(folder, { recursive: true });
+      fs.writeFileSync(
+        path.join(folder, 'Ticking.html'),
+        `<!doctype html><html><body><script>
+          window.SPXGCTemplateDefinition = { description: 'Ticking', playlayer: '9', DataFields: [] };
+          setInterval(function () {
+            var xhr = new XMLHttpRequest();
+            xhr.open('GET', 'http://127.0.0.1:${counter.address().port}/tick');
+            xhr.send();
+          }, 20);
+        </script></body></html>`,
+      );
+      const res = await config({ command: 'addtemplate', curFolder: folder.split(path.sep).join('/'), template: 'Ticking.html' });
+      assertBackToSettings(res);
+      const added = profile().templates.at(-1);
+      assert.equal(added.description, 'Ticking');
+      assert.deepEqual([added.playlayer, added.webplayout], ['5', '5'], 'at most 5, and 5 when not set');
+      assert.deepEqual(added.DataFields, [{ ftype: 'instruction', value: 'No editable fields' }]);
+
+      await sleep(300);
+      const counted = ticks.length;
+      await sleep(300);
+      assert.equal(ticks.length, counted, 'the template still runs in the server');
+    } finally {
+      counter.close();
+      counter.closeAllConnections();
+      fs.writeFileSync(profileFile, before);
+    }
   });
 
   // The project comes from the form's showFolder. Empty, it used to name
