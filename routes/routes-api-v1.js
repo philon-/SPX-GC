@@ -10,7 +10,8 @@
 
 --------------------------------------------- */
 
-const router = require('../utils/spx_routes.js').createRouter();
+const { createRouter, httpError } = require('../utils/spx_routes.js');
+const router = createRouter();
 const path = require('path');
 const fs = require('fs');
 const moment = require('moment');
@@ -526,11 +527,12 @@ router.get('/changeItemID', access.requireUiAccess, async (req, res) => {
 			spx.appendProjectFile(RundownData, datafile, "from changeItemID");
 		});
 		if (!saved) {
-			throw 'Rundown file not found: ' + datafile;
+			throw httpError(404, 'Rundown file not found: ' + datafile);
 		}
 		logger.verbose('Changed item ID to ' + newI);
 		return res.status(200).type('text/plain').send('ID changed to ' + newI);
 	} catch (error) {
+		if (error && error.status) throw error; // e.g. 404, answered by errorHandler
 		let msg, lvl;
 		switch (error) {
 			case 'ID-conflict':
@@ -576,11 +578,12 @@ router.get('/changeItemData', access.requireUiAccess, async (req, res) => {
 			spx.appendProjectFile(RundownData, datafile, "from changeItemData");
 		});
 		if (!saved) {
-			throw 'Rundown file not found: ' + datafile;
+			throw httpError(404, 'Rundown file not found: ' + datafile);
 		}
 		logger.verbose('ChangeItemData: file: [' + file + '], ID: [' + epoc + '], key: [' + prop + '], value: [' + valu + ']')
 		return res.status(200).send(prop + ' changed to ' + valu);
 	} catch (error) {
+		if (error && error.status) throw error; // e.g. 404, answered by errorHandler
 		logger.error('changeItemData error: ' + error);
 		return res.status(409).send('Failed to change ' + prop + ' to ' + valu + '!');
 	}
@@ -1159,7 +1162,7 @@ function currentRundownItem(datafile, itemID, fromMemory) {
 // Turns a failed playout handler response into { status, message }.
 function playoutFailure(result) {
 	const message = String(result.body).replace('Error in /gc/playout: ', '');
-	const status = /not found on the rundown/.test(message) ? 404 : 500;
+	const status = result.status === 404 ? 404 : 500; // a missing rundown or item
 	return { status: status, message: message };
 }
 

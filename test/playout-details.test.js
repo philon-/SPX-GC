@@ -87,12 +87,12 @@ describe('Playout details with CasparCG', () => {
     assert.equal((await memoryItem(INFO_LEFT)).onair, 'false');
   });
 
-  it('answers 500 with a clear message for a rundown file that does not exist', async () => {
+  it('answers 404 with a clear message for a rundown file that does not exist', async () => {
     const missing = spx.rundownFile(PROJECT, 'NoSuchRundown');
     const rec = spx.listener.record('SPXMessage2Client');
     const ccg = recordCasparCG();
     const res = await post(`${spx.baseUrl}/gc/playout`, { datafile: missing, epoch: INFO_LEFT, command: 'play' });
-    assert.equal(res.status, 500);
+    assert.equal(res.status, 404);
     assert.match(await res.text(), /Rundown \[.*NoSuchRundown\.json\] not found/);
     assert.deepEqual((await rec.after(300)).filter((d) => d.spxcmd === 'playTemplate'), []);
     assert.deepEqual(ccg(), []);

@@ -86,7 +86,7 @@ describe('Projects', () => {
     // An item of the deleted rundown cannot be played from memory.
     const sent = spx.listener.record('SPXMessage2Client');
     const play = await post(`${spx.baseUrl}/gc/playout`, { datafile: rundownFile, epoch: '1773083297691', command: 'play' });
-    assert.equal(play.status, 500);
+    assert.equal(play.status, 404);
     assert.deepEqual((await sent.after(300)).filter((m) => m.spxcmd === 'playTemplate'), []);
     assert.equal(fs.existsSync(path.join(dataroot, 'MyFirstProject')), false);
   });

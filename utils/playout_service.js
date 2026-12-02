@@ -16,6 +16,7 @@ const PlayoutWEB = require('./playout_webplayer.js');
 const autoOut = require('./spx_autoout.js');
 const rundownStore = require('./rundown_store.js');
 const { rundownFile } = require('./spx_paths.js');
+const { httpError } = require('./spx_routes.js');
 
 async function playout(body) {
 	// body: the /gc/playout request body (command, datafile, epoch, ...).
@@ -51,8 +52,12 @@ async function playout(body) {
 		return { status: 200, body: '' };
 	} // end try
 	catch (error) {
-		logger.error('ERROR in /gc/playout. ' + error);
-		return { status: 500, body: 'Error in /gc/playout: ' + error };
+		// A missing rundown or item: 404; anything else is a server error.
+		const status = error && error.status === 404 ? 404 : 500;
+		const message = (error && error.message) || error;
+		if (status === 404) logger.warn('/gc/playout: ' + message);
+		else logger.error('ERROR in /gc/playout. ' + message);
+		return { status: status, body: 'Error in /gc/playout: ' + message };
 	};
 } // playout
 
@@ -85,8 +90,11 @@ async function playoutLocked(body, RundownFile, usesRundown) {
 		logger.verbose('Playout command [' + body.command + '] item [' + itemID + '] of [' + RundownFile + '].');
 
 		RundownData = await rundownStore.load(RundownFile, { fresh: forceDiskRead });
-		if (!RundownData || !Array.isArray(RundownData.templates)) {
-			throw 'Rundown [' + RundownFile + '] not found or has no items. Aborting ' + body.command + ' command.';
+		if (!RundownData) {
+			throw httpError(404, 'Rundown [' + RundownFile + '] not found. Aborting ' + body.command + ' command.');
+		}
+		if (!Array.isArray(RundownData.templates)) {
+			throw 'Rundown [' + RundownFile + '] has no items. Aborting ' + body.command + ' command.';
 		}
 		let projectFormat = RundownData.projectFormat || 'SPX';
 
@@ -98,7 +106,7 @@ async function playoutLocked(body, RundownFile, usesRundown) {
 		});
 
 		if (templateIndex == -1) {
-			throw 'Requested itemID [' + itemID + '] not found on the rundown [' + RundownFile + ']! Aborting ' + body.command + ' command.';
+			throw httpError(404, 'Requested itemID [' + itemID + '] not found on the rundown [' + RundownFile + ']! Aborting ' + body.command + ' command.');
 		}
 
 		ItemData = RundownData.templates[templateIndex];

@@ -44,6 +44,15 @@ function createRouter(options) {
 // Answers errors that reached Express: from handlers (see above) and from
 // middleware such as the body parser (invalid JSON: status 400).
 // eslint-disable-next-line no-unused-vars
+// An error that errorHandler answers with `status` and, for a 4xx status,
+// with `message` as it is (e.g. throw httpError(404, 'Rundown file not
+// found: ' + file)).
+function httpError(status, message) {
+  const error = new Error(message);
+  error.status = status;
+  return error;
+}
+
 function errorHandler(err, req, res, next) {
   const status = Number(err && (err.status || err.statusCode)) || 500;
   const clientError = status >= 400 && status < 500;
@@ -63,4 +72,4 @@ function errorHandler(err, req, res, next) {
   return res.type('text').send(answer);
 }
 
-module.exports = { createRouter, errorHandler, forwardErrors };
+module.exports = { createRouter, errorHandler, forwardErrors, httpError };

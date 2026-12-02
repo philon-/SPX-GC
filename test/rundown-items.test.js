@@ -10,7 +10,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { startServer } = require('./helpers/spx-server');
-const { post, postForm } = require('./helpers/http');
+const { request, post, postForm } = require('./helpers/http');
 const { itemById } = require('./helpers/rundown');
 
 const PROJECT = 'MyFirstProject';
@@ -122,10 +122,30 @@ describe('Rundown items', () => {
     assert.equal(new Set(saved).size, saved.length, 'no two items share an ID');
   });
 
-  it('adding to or removing from a rundown that does not exist answers 500 and creates nothing', async () => {
-    assert.equal((await addItem('NoSuchRundown', '0')).status, 500);
-    assert.equal((await removeItem('NoSuchRundown', '1')).status, 500);
+  it('adding to or removing from a rundown that does not exist answers 404 and creates nothing', async () => {
+    assert.equal((await addItem('NoSuchRundown', '0')).status, 404);
+    assert.equal((await removeItem('NoSuchRundown', '1')).status, 404);
     assert.equal(fs.existsSync(fileOf('NoSuchRundown')), false);
+  });
+
+  it('every other change to a rundown that does not exist answers 404 with the reason', async () => {
+    const missing = fileOf('NoSuchRundown');
+    const gc = `${spx.baseUrl}/gc/${PROJECT}/NoSuchRundown/`;
+    const query = (route, params) => request(`${spx.baseUrl}/api/v1/${route}?` + new URLSearchParams({ rundownfile: missing, ID: '1', ...params }));
+    const answers = {
+      changeItemID: await query('changeItemID', { newID: '2' }),
+      changeItemData: await query('changeItemData', { key: 'out', newValue: 'manual' }),
+      saveItemChanges: await post(`${spx.baseUrl}/gc/saveItemChanges`, { rundownfile: missing, epoch: '1', DataFields: [] }),
+      addAllItemsToRundown: await postForm(gc, { command: 'addAllItemsToRundown', foldername: PROJECT, listname: 'NoSuchRundown', datafile: missing }),
+      duplicateRundownItem: await post(gc, { command: 'duplicateRundownItem', datafile: missing, sourceEpoch: '1', cloneEpoch: '2', listname: 'NoSuchRundown' }, { redirect: 'manual' }),
+    };
+    for (const [what, res] of Object.entries(answers)) {
+      assert.equal(res.status, 404, what);
+      const text = await res.text();
+      const reason = what.startsWith('change') ? JSON.parse(text).error : text;
+      assert.match(reason, /^Rundown file not found: /, what);
+    }
+    assert.equal(fs.existsSync(missing), false);
   });
 });
 

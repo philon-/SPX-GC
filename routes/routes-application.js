@@ -2,7 +2,8 @@
 // --------------------------------------------
 // server routes (at "/")
 // --------------------------------------------
-const router = require('../utils/spx_routes.js').createRouter();
+const { createRouter, httpError } = require('../utils/spx_routes.js');
+const router = createRouter();
 const path = require('path');
 const fs = require('fs');
 const logger = require('../utils/logger');
@@ -1064,7 +1065,7 @@ router.post('/gc/:foldername/:filename/', spxAuth.CheckLogin, async (req, res) =
 					spx.appendProjectFile(rundown, data.RundownFile);
 				});
 				if (!saved) {
-					throw 'Rundown file not found: ' + data.RundownFile;
+					throw httpError(404, 'Rundown file not found: ' + data.RundownFile);
 				}
 				if (fieldsFound) {
 					res.redirect('/gc/' + data.foldername + '/' + data.filebasename + '?msg=Added ' + fieldIndex + ' templates.');
@@ -1093,7 +1094,7 @@ router.post('/gc/:foldername/:filename/', spxAuth.CheckLogin, async (req, res) =
 					});
 				});
 				if (!saved) {
-					throw 'Rundown file not found: ' + data.datafile;
+					throw httpError(404, 'Rundown file not found: ' + data.datafile);
 				}
 				res.redirect('/gc/' + data.foldername + '/' + data.listname);
 				return;
@@ -1115,7 +1116,7 @@ router.post('/gc/:foldername/:filename/', spxAuth.CheckLogin, async (req, res) =
 					rundown.projectFormat = profileDataJSONobj.projectFormat;
 				});
 				if (!saved) {
-					throw 'Rundown file not found: ' + data.datafile;
+					throw httpError(404, 'Rundown file not found: ' + data.datafile);
 				}
 				res.redirect('/gc/' + data.foldername + '/' + data.listname);
 				return;
@@ -1135,7 +1136,7 @@ router.post('/gc/:foldername/:filename/', spxAuth.CheckLogin, async (req, res) =
 					spx.appendProjectFile(rundown, data.datafile, "from gc/removeItemFromRundown");
 				});
 				if (!saved) {
-					throw 'Rundown file not found: ' + data.datafile;
+					throw httpError(404, 'Rundown file not found: ' + data.datafile);
 				}
 				res.status(200).send('Item removed ok.'); // ok 200 AJAX RESPONSE
 			}
@@ -1157,7 +1158,7 @@ router.post('/gc/:foldername/:filename/', spxAuth.CheckLogin, async (req, res) =
 					rundown.templates.splice(sourceIndex + 1, 0, copy);
 				});
 				if (!saved) {
-					throw 'Rundown file not found: ' + data.datafile;
+					throw httpError(404, 'Rundown file not found: ' + data.datafile);
 				}
 				res.status(200).send('Item duplicated ok.'); // ok 200 AJAX RESPONSE
 			}
@@ -1252,7 +1253,7 @@ router.post('/gc/sortTemplates', spxAuth.CheckLogin, async (req, res) => {
 		rundown.updated = new Date().toISOString();
 	});
 	if (!saved) {
-		throw 'Rundown file not found: ' + req.body.rundownfile;
+		throw httpError(404, 'Rundown file not found: ' + req.body.rundownfile);
 	}
 	res.status(200).send('Rundown sorting saved.'); // ok 200 AJAX RESPONSE
 }); // sortTemplates ended
@@ -1267,6 +1268,9 @@ router.post('/gc/duplicateRundown', spxAuth.CheckLogin, async (req, res) => {
 		return res.status(400).send('Project and rundown names are required.');
 	}
 	let filerefe = path.join(rundownFolder(foldname), filename);
+	if (!fs.existsSync(filerefe)) {
+		throw httpError(404, 'Rundown file not found: ' + filerefe);
+	}
 	await spx.duplicateFile(filerefe, ' copy');
 	res.status(200).send('Item duplicated.'); // ok 200 AJAX RESPONSE
 }); // duplicateRundown ended
@@ -1346,7 +1350,7 @@ router.post('/gc/saveItemChanges', spxAuth.CheckLogin, async (req, res) => {
 		});
 	});
 	if (!saved) {
-		throw 'Rundown file not found: ' + req.body.rundownfile;
+		throw httpError(404, 'Rundown file not found: ' + req.body.rundownfile);
 	}
 	var htmlSnippetForCollapse = spx.generateCollapsedHeadline(DataFieldsForCollapsePreview);
 	let response = ['Item changes saved', htmlSnippetForCollapse]

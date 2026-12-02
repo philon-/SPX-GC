@@ -80,9 +80,9 @@ describe('POST /gc/playout from the controller', () => {
     assert.equal(onairFile(), 'false');
   });
 
-  it('answers 500 for an unknown item', async () => {
+  it('answers 404 for an unknown item', async () => {
     const res = await post(`${spx.baseUrl}/gc/playout`, { datafile, epoch: 'nope', command: 'play' });
-    assert.equal(res.status, 500);
+    assert.equal(res.status, 404);
     assert.match(await res.text(), /not found/);
   });
 });

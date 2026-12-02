@@ -41,7 +41,7 @@ describe('Rundown files', () => {
   const assertNotPlayable = async (name) => {
     const sent = spx.listener.record('SPXMessage2Client');
     const res = await post(`${spx.baseUrl}/gc/playout`, { datafile: fileOf(name), epoch: ITEM, command: 'play' });
-    assert.equal(res.status, 500);
+    assert.equal(res.status, 404);
     assert.deepEqual((await sent.after(300)).filter((m) => m.spxcmd === 'playTemplate'), [], 'nothing played');
     assert.equal(fs.existsSync(fileOf(name)), false, 'the file is not written back');
   };
@@ -170,8 +170,10 @@ describe('Rundown files', () => {
       assert.deepEqual(read('Twice copy (1)').templates, read('Twice').templates);
     });
 
-    it('answers 500 for a rundown that does not exist', async () => {
-      assert.equal((await duplicate('NoSuchRundown')).status, 500);
+    it('answers 404 for a rundown that does not exist', async () => {
+      const res = await duplicate('NoSuchRundown');
+      assert.equal(res.status, 404);
+      assert.match(await res.text(), /^Rundown file not found: /);
     });
   });
 
@@ -187,9 +189,10 @@ describe('Rundown files', () => {
       assert.deepEqual(ids(await current()), order);
     });
 
-    it('answers 500 for a rundown that does not exist', async () => {
+    it('answers 404 for a rundown that does not exist', async () => {
       const res = await post(`${spx.baseUrl}/gc/sortTemplates`, { rundownfile: fileOf('NoSuchRundown'), newTemplateOrderArr: [ITEM] });
-      assert.equal(res.status, 500);
+      assert.equal(res.status, 404);
+      assert.match(await res.text(), /^Rundown file not found: /);
       assert.equal(fs.existsSync(fileOf('NoSuchRundown')), false);
     });
   });
