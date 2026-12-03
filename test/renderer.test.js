@@ -321,5 +321,12 @@ describe('Web renderer', () => {
       await sleep(100);
       assert.equal(other.navigations(), 0, 'another name is not reloaded');
     });
+
+    it("the controller's commands are not for the renderer: loading a rundown leaves it in place", async () => {
+      const page = await open();
+      assert.equal((await request(`${spx.baseUrl}/api/v1/rundown/load?file=MyFirstProject/MySecondRundown`)).status, 200);
+      await sleep(500);
+      assert.deepEqual(page.navigatedTo(), []);
+    });
   });
 });

@@ -525,6 +525,13 @@ describe('Controller page', () => {
       await gc.waitFor(() => /Hello from the server/.test(slider(gc)), 'the slider');
     });
 
+    it('the rundown load API opens that rundown', async () => {
+      const before = gc.navigatedTo().length;
+      assert.equal((await fetch(`${spx.baseUrl}/api/v1/rundown/load?file=${PROJECT}/MySecondRundown`)).status, 200);
+      await gc.waitFor(() => gc.navigatedTo().length > before, 'the rundown');
+      assert.equal(gc.navigatedTo().at(-1), `${spx.baseUrl}/gc/${PROJECT}/MySecondRundown`);
+    });
+
     it('a second controller is announced, and the notice goes when it closes', async () => {
       const notice = gc.document.getElementById('severalDetected');
       const second = await openController(spx);

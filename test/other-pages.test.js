@@ -54,6 +54,13 @@ describe('Light mode controller', () => {
     assert.equal(page.navigatedTo().at(-1), `${spx.baseUrl}/gc/${PROJECT}/MySecondRundown/light`);
   });
 
+  it('the rundown load API opens that rundown in light mode', async () => {
+    const before = page.navigatedTo().length;
+    assert.equal((await fetch(`${spx.baseUrl}/api/v1/rundown/load?file=${PROJECT}/MySecondRundown`)).status, 200);
+    await page.waitFor(() => page.navigatedTo().length > before, 'the rundown');
+    assert.equal(page.navigatedTo().at(-1), `${spx.baseUrl}/gc/${PROJECT}/MySecondRundown/light`);
+  });
+
   it('the buttons show and hide the preview, the rundown and the plugins', () => {
     el('btnPrv').click();
     assert.equal(el('previewBG').style.display, 'none');
@@ -138,6 +145,60 @@ describe('Popup renderer windows', () => {
       await preview.close();
       await controller.close();
     }
+  });
+});
+
+describe('Socket connections', () => {
+  let spx;
+  before(async () => {
+    spx = await startServer();
+    // An extension page made the documented way: its own io(), then spx_gc.js.
+    const folder = path.join(spx.dir, 'ASSETS', 'plugins', 'probe');
+    fs.mkdirSync(folder, { recursive: true });
+    fs.writeFileSync(
+      path.join(folder, 'extension.html'),
+      '<!doctype html><html><body><script src="/js/socket.io.js"></script><script>var socket = io();</script>' +
+        '<script src="/js/spx_gc.js"></script></body></html>',
+    );
+  });
+  after(async () => {
+    await spx?.stop();
+  });
+
+  // The connections a page opens: each io() call opens one.
+  const connections = async (urlPath, stubs = {}) => {
+    const page = await openPage(spx.baseUrl + urlPath, {
+      stubs,
+      beforeParse(window) {
+        window.__connections = 0;
+        window.localRendererLoaded = () => {};
+        window.open = () => {};
+        let io;
+        Object.defineProperty(window, 'io', {
+          configurable: true,
+          get: () => io,
+          set(real) {
+            io = Object.assign((...args) => (window.__connections++, real(...args)), real);
+          },
+        });
+      },
+    });
+    try {
+      await sleep(200);
+      return page.window.__connections;
+    } finally {
+      await page.close();
+    }
+  };
+
+  it('the renderer and the controllers open one each', async () => {
+    assert.equal(await connections('/renderer'), 1, 'renderer');
+    assert.equal(await connections(`/gc/${PROJECT}/${RUNDOWN}`, { '/renderer': EMPTY }), 1, 'controller');
+    assert.equal(await connections(`/gc/${PROJECT}/${RUNDOWN}/light`, { '/renderer': EMPTY }), 1, 'light mode controller');
+  });
+
+  it('spx_gc.js uses the connection an extension page has made', async () => {
+    assert.equal(await connections('/plugins/probe/extension.html'), 1);
   });
 });
 

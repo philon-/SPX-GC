@@ -3,7 +3,9 @@
 // ***************************************
 // (c) 2020-2024 SPX Graphics
 // ***************************************
-var socket = io();
+// The page's own connection when it made one (extensions do, see
+// SPXMessage2Extension below): a second io() would open a second one.
+var socket = typeof window.socket?.emit === 'function' ? window.socket : io();
 
 // Global App State
 let APPSTATE = "INIT";  // see AppState()
@@ -152,7 +154,8 @@ socket.on('SPXMessage2Controller', function (data) {
         // Rundown commands below
 
         case 'RundownLoad':
-            window.location.href = '/gc/' + data.file
+            // The light mode controller opens it in light mode.
+            window.location.href = '/gc/' + data.file + (/\/light\/?$/i.test(window.location.pathname) ? '/light' : '');
             break;
 
         case 'RundownFocusFirst':

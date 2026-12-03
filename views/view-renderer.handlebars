@@ -26,7 +26,8 @@
     <script src="/js/spx_rendererUtils.js" type="module"></script> <!-- added in 1.3.3 RC-->
     <script src="/js/ograf_functions.js"></script>
     <script src="/js/spx_request.js"></script>
-    <script src="/js/spx_gc.js"></script>
+    <!-- Not spx_gc.js: its socket handlers are the controller's, and would
+         act on the renderer too (the rundown load API took it to /gc/...). -->
     <title>SPX Renderer</title>
     <style>
         * {
