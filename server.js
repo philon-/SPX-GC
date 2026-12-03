@@ -909,6 +909,7 @@ io.sockets.on('connection', function (socket) {
       case 'identifyClient':
         socket.SPXClientName = data.name;
         logger.verbose('Identified [' + socket.id + '] as [' + data.name + ']');
+        notifyMultipleControllers(); // a controller is known by its name only from here
         break;
 
       case 'saveToLog': // Added in 1.3.0
@@ -936,17 +937,15 @@ function notifyMultipleControllers() {
   }
 
 
-  setTimeout(function(){ 
-    let count = 0;
-    for (const [key, value] of Object.entries(clients)) {
-      if (value.SPXClientName == 'SPX_CONTROLLER') {
-        count++;
-      }
+  // Counted when a client connects, names itself or disconnects. (Only
+  // counting 100 ms after a connection missed a controller that named
+  // itself later.)
+  let count = 0;
+  for (const value of Object.values(clients)) {
+    if (value.SPXClientName == 'SPX_CONTROLLER') {
+      count++;
     }
-    logger.debug('notifyMultipleControllers: ' + count + ' controllers connected.');
-    let data = {};
-    data.spxcmd = 'notifyMultipleControllers'
-    data.count = count
-    io.emit('SPXMessage2Client', data);    
-  }, 100); // small delay
+  }
+  logger.debug('notifyMultipleControllers: ' + count + ' controllers connected.');
+  io.emit('SPXMessage2Client', { spxcmd: 'notifyMultipleControllers', count: count });
 }

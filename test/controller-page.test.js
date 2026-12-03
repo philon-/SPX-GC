@@ -543,6 +543,21 @@ describe('Controller page', () => {
       await gc.waitFor(() => notice.style.display === 'none', 'the notice gone');
     });
 
+    it('a controller that names itself late is counted too', async () => {
+      const notice = gc.document.getElementById('severalDetected');
+      const late = io(spx.baseUrl, { transports: ['websocket'], reconnection: false });
+      try {
+        await new Promise((resolve) => late.once('connect', resolve));
+        await sleep(300); // long after it connected: a slow page
+        assert.notEqual(notice.style.display, 'flex', 'not a controller yet');
+        late.emit('SPXMessage2Server', { spxcmd: 'identifyClient', name: 'SPX_CONTROLLER' });
+        await gc.waitFor(() => notice.style.display === 'flex', 'the notice');
+      } finally {
+        late.close();
+      }
+      await gc.waitFor(() => notice.style.display === 'none', 'the notice gone');
+    });
+
     it('losing the server connection is shown and the page stops taking clicks', async () => {
       const page = await openController(spx);
       try {
