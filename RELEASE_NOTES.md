@@ -1,6 +1,6 @@
 
 # SPX Release Notes
-> Updated 2026-05-28<br>
+> Updated 2026-12-04<br>
 <small>Most recent updates are at the top.</small>
 
 <BR>
@@ -17,14 +17,33 @@
 * API docs updated for the above
 * Security: updates axios to 1.x, glob to 14 and express-handlebars to 9, forces a fixed ws version (used by osc and jsdom), and replaces the ip package with a built-in helper. `npm audit` reports no vulnerabilities.
 * Security: fixes remote code execution through `/api/logger` and `/CCG/control` (request data was passed to `eval`) and command injection through `/api/openFileFolder`
-* Security: paths from requests (rundown, project, Excel and browse folders, saved files) must stay inside the dataroot or ASSETS folder
-* Security: `/api/*` and `/CCG/*` require a login when a username is configured. Template endpoints (`/api/logger`, `/api/readExcelData`, `/api/v1/feedproxy`, `/api/v1/version`) stay open
+* Security: paths from requests (rundown, project, Excel and browse folders, saved files) must stay inside the dataroot or ASSETS folder. CSV imports must come from ASSETS, and template imports from ASSETS/templates
+* Security: `/api/*` and `/CCG/*` require a login when a username is configured. Template endpoints (`/api/logger`, `/api/readExcelData`, `/api/v1/version`) stay open
+* Security: `/api/v1/feedproxy` needs no login or API key for pages SPX serves itself (renderers, templates) or for clients that send no `Origin` (scripts). Pages of other sites are refused unless listed in `general.allowedOrigins`, and then also need the API key when one is set. It used to answer any site, with `Access-Control-Allow-Origin: *`. Note: without an API key, scripts on the network can still make SPX fetch any URL it can reach. An unreachable feed answers 500 with JSON
 * Security: requests that a browser sends on behalf of a page from another site are refused (403), except template endpoints, pages and static files, or with a valid API key. New config options: `general.allowedOrigins` (origins allowed to call SPX from a browser, also used for CORS) and `general.allowCrossSiteRequests: true` (turns the check off)
 * Security: the first-run auth policy page can no longer be used to switch login off after a password is set
 * Security: passwords are stored as salted scrypt hashes. Passwords saved in the old format still work and are converted on the next login
 * Security: random session secret per install (saved to `.spx_session_secret`, next to the app)
 * API: denied API calls answer **401** (was 200 with an `error` field; the field is still there). The API key can also be sent as an `X-API-Key` header. API keys are no longer written to the access log or sent to socket clients
 * Socket: messages relayed to renderers (`SPXWebRendererMessage`) need a logged-in session when login is on, and are refused from other sites when it is off
+* Socket: a connection opened by a page of another site is closed right away unless that site is in `general.allowedOrigins` (or `general.allowCrossSiteRequests` is on). Same-site pages and clients without an `Origin` (renderers in OBS and CasparCG) connect as before
+* Security: item IDs and field values can no longer run script in the controller. An item ID set through `/api/v1/changeItemID` could run code when the operator hovered over it
+* Security: CasparCG commands can no longer be extended through request data. Template data (XML and JSON) is escaped as AMCP strings, and `/gc/controlvideo` checks its fields (400, or 404 for an unknown server) before sending anything
+* Security: `/gc/saveConfigChanges` only accepts the settings the controller page changes: `autoplayLocalRenderer`, `disableLocalRenderer` and `renderer`
+* API: `/api/v1/rundown/load` answers 400 unless `file` is `Project/Rundown`. It no longer tells whether a file exists outside the dataroot
+* API: a missing rundown or rundown item answers **404** (was 500), on `/gc/playout`, the API playouts, the controller's rundown commands, `changeItemID` and `changeItemData`
+* API: the rundown load API keeps the light mode controller in light mode, and no longer sends open renderers to the controller page
+* Fixes: saving the config page no longer removes settings the page does not show (`apikey`, `allowedOrigins`, the disable flags, `renderer`, `templatesource`). Before, one save left the API open, or refused every API client when login was on
+* Fixes: changes to a project's settings or to `config.json` made at the same time are all saved (they used to overwrite each other). New rundown items always get a unique ID
+* Fixes: requests that never answered now answer with an error. This covers creating, renaming, duplicating and deleting projects and rundowns, template and extra settings, `saveTemplate`, unknown controller commands, panic with an unknown server, and `/CCG/requestInfo` when CasparCG closes the connection
+* Fixes: projects and rundowns. A new project without a format is an SPX project. Rundowns are no longer saved as `undefined.json`. A duplicate no longer overwrites an earlier copy. A deleted rundown or project is also dropped from memory. Names Windows reserves (`con`, `nul`, `com1`, …) are refused
+* Fixes: the auto-out of `/gc/playout` API calls saves the item as off air. `/api/savefile` updates a rundown that is open in a controller, so the next play no longer writes the old data back
+* Fixes: CSV export keeps empty values in place (later values used to shift into the wrong fields on import), and every `\` in a template path is replaced in the file name
+* Fixes: panic and "clear all" skip CasparCG servers that are switched off in SPX. Switched-off server names are matched regardless of case, as playout does
+* Fixes: feedproxy works in renderers when login or an API key is on (tickers showed nothing on air)
+* Fixes: renderer. OGraf updates update the graphic, and a template function call no longer logs a false warning
+* Fixes: controller. The `onNext` event runs, playing an item cancels the auto-out of the item it replaces (not its own), the "several controllers" notice also counts a controller that identifies itself late, the out and layer buttons work for rundown paths with `&` or `#`, and an unknown ID sent to `focusByID` keeps the focus where it was
+* Fixes: the first start on a machine without a desktop browser (servers, containers) no longer crashes
 * Fixes: playing an item could write another rundown's data into the rundown file when more than one rundown was in use (rundown state is now kept per file). Failed file writes are reported instead of leaving requests hanging, and files are written atomically. CasparCG connections reconnect by themselves after CasparCG restarts
 * Removed unused endpoints: `/CCG/control/:data` and `/CCG/controljson/:data` (failed on every command), `/api/licBasic` and `/api/rotBasic` (leftovers of the removed registration)
 
