@@ -23,7 +23,7 @@ const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..');
 const OUT_ROOT = path.join(ROOT, 'pkg-builds');
-const NODE_RANGE = 'node22';
+const NODE_RANGE = 'node24';
 const ALL_TARGETS = ['linux-x64', 'linux-arm64', 'macos-x64', 'macos-arm64', 'win-x64'];
 const RUNTIME_FOLDERS = ['ASSETS', 'DATAROOT', 'locales'];
 const EXTRA_FILES = ['LICENSE.txt', 'README.md'];
