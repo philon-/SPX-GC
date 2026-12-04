@@ -100,7 +100,7 @@ describe('Page requests (spx_request.js)', () => {
     assert.deepEqual(shown, [['working', ''], ['statusbar', 'SPX server connection error', 'error']]);
   });
 
-  it('ajaxpost works on a page without a status bar (the file browser)', async () => {
+  it('ajaxpost works on a page without a status bar (the renderer: spx_request.js without spx_gc.js)', async () => {
     const bare = page(spx.baseUrl, ['spx_request.js']);
     try {
       const logged = [];
