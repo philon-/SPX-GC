@@ -61,10 +61,11 @@ process.on('exit', function(code) {
   return console.log(`\n\nSPX exit! (Errorcode ${code}: ${codestr})\n\n`);
 });
 
-// global.config
+// The running config: utils/spx_config.js
+const { config, configFile } = require('./utils/spx_config.js');
 const cfg = require('./utils/spx_getconf.js');
 cfg.readConfig()
-if (!configfileref) {
+if (!configFile()) {
     process.exit(1)
   }
 
@@ -801,7 +802,7 @@ var server = app.listen(port, (err) => {
   let splash = '  Copyright 2020- SPX Graphics\n\n' +
   `  SPX Solo version .......... ${global.vers}\n` +  
   '  License ................... See LICENSE.txt\n' +
-  `  Config file ............... ${configfileref}\n`  +
+  `  Config file ............... ${configFile()}\n`  +
   `  Cfg / locale .............. ${config.general.langfile}\n`  +
   `  Cfg / host-id (name) ...... ${global.pmac} (${config.general.hostname})\n`  +
   `  Cfg / loglevel ............ ${config.general.loglevel} (options: error | warn | info | verbose | debug )\n` + 
@@ -861,7 +862,7 @@ var server = app.listen(port, (err) => {
 
 });
 
-global.io = require('socket.io')(server);
+const io = require('./utils/spx_io.js').attach(require('socket.io')(server)); // io.emit() elsewhere
 io.engine.use(sessionMiddleware); // socket.request.session, see access.mayRelayFromSocket
 var clients = {}
 

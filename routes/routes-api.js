@@ -6,6 +6,8 @@ const router = require('../utils/spx_routes.js').createRouter();
 const path = require('path');
 const fs = require('fs');
 const logger = require('../utils/logger');
+const { config } = require('../utils/spx_config.js');
+const io = require('../utils/spx_io.js'); // io.emit(), io.server()
 logger.debug('API-route loading...');
 const spx = require('../utils/spx_server_functions.js');
 const xlsx = require('node-xlsx').default;

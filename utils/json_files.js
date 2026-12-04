@@ -7,8 +7,9 @@ const fs = require('fs');
 const path = require('path');
 const { withLock } = require('./file_lock.js');
 const { profileFile } = require('./spx_paths.js');
+const { configFile, replaceConfig } = require('./spx_config.js');
 
-// Lazy: spx_server_functions needs the global config when loaded.
+// Lazy: spx_server_functions needs config.json loaded when it loads.
 const spx = () => require('./spx_server_functions.js');
 
 // Loads `file`, lets mutate(data) change it in place and saves it (unless
@@ -38,11 +39,11 @@ function updateProfile(project, mutate, options) {
 }
 
 // config.json, and the running config: once saved, the saved data is the
-// running config (global.config), as it is after a restart.
+// running config (spx_config.js), as it is after a restart.
 function updateConfig(mutate) {
-  return updateJsonFile(global.configfileref, mutate, {
+  return updateJsonFile(configFile(), mutate, {
     saved: (data) => {
-      global.config = data;
+      replaceConfig(data);
     },
   });
 }

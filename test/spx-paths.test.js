@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { resolveInside, isPlainName, datarootFolder, projectFolder, profileFile, rundownFolder, rundownFile, rundownPath } = require('../utils/spx_paths.js');
+const { config, replaceConfig } = require('../utils/spx_config.js');
 
 describe('resolveInside', () => {
   let dir;
@@ -72,11 +73,11 @@ describe('project and rundown paths', () => {
   let savedConfig;
   before(() => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'spx-dataroot-'));
-    savedConfig = global.config;
-    global.config = { general: { dataroot: path.join(dir, 'DATAROOT') } };
+    savedConfig = { ...config };
+    replaceConfig({ general: { dataroot: path.join(dir, 'DATAROOT') } });
   });
   after(() => {
-    global.config = savedConfig;
+    replaceConfig(savedConfig);
     fs.rmSync(dir, { recursive: true, force: true });
   });
 
@@ -90,12 +91,12 @@ describe('project and rundown paths', () => {
   });
 
   it('follows a dataroot changed while running', () => {
-    const before = global.config;
-    global.config = { general: { dataroot: path.join(dir, 'OTHER') } };
+    const before = { ...config };
+    replaceConfig({ general: { dataroot: path.join(dir, 'OTHER') } });
     try {
       assert.equal(rundownFile('Show', 'Evening'), path.join(dir, 'OTHER', 'Show', 'data', 'Evening.json'));
     } finally {
-      global.config = before;
+      replaceConfig(before);
     }
   });
 

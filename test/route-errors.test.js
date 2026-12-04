@@ -16,9 +16,10 @@ describe('createRouter and errorHandler', () => {
   let baseUrl;
   let logDir;
   before(async () => {
-    // The logger reads its settings from the global config when loaded.
+    // The logger reads its settings from the config when loaded.
     logDir = fs.mkdtempSync(path.join(os.tmpdir(), 'spx-route-errors-'));
-    global.config = global.config || { general: { loglevel: 'error', logfolder: logDir } };
+    const { config, replaceConfig } = require('../utils/spx_config.js');
+    if (!config.general) replaceConfig({ general: { loglevel: 'error', logfolder: logDir } });
     const express = require('express');
     const { createRouter, errorHandler } = require('../utils/spx_routes.js');
 

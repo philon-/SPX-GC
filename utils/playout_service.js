@@ -10,6 +10,8 @@
 const path = require('path');
 const fs = require('fs');
 const logger = require('./logger.js');
+const { config } = require('./spx_config.js');
+const io = require('./spx_io.js'); // io.emit()
 const spx = require('./spx_server_functions.js');
 const PlayoutCCG = require('./playout_casparCG.js');
 const PlayoutWEB = require('./playout_webplayer.js');

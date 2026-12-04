@@ -1,5 +1,6 @@
 
 const logger = require('./logger.js');
+const { config } = require('./spx_config.js');
 const spx = require('../utils/spx_server_functions.js');
 const access = require('./spx_access.js');
 const { updateConfig } = require('./json_files.js');

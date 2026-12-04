@@ -6,6 +6,8 @@ const router = require('../utils/spx_routes.js').createRouter();
 const path = require('path');
 
 const logger = require('../utils/logger');
+const { config } = require('../utils/spx_config.js');
+const io = require('../utils/spx_io.js'); // io.emit(), io.server()
 logger.debug('Caspar-route loading...');
 const spx = require('../utils/spx_server_functions.js');
 

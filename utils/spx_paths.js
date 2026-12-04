@@ -8,6 +8,7 @@
 const fs = require('fs');
 const path = require('path');
 const { execFile } = require('child_process');
+const { config } = require('./spx_config.js');
 
 function isWithin(base, target) {
   const relative = path.relative(base, target);
@@ -68,7 +69,7 @@ function startUpFolder() {
 
 // The dataroot of the current config (it can change while SPX runs).
 function datarootFolder() {
-  const general = (global.config && global.config.general) || {};
+  const general = config.general || {};
   return path.resolve(general.dataroot || path.join(startUpFolder(), 'DATAROOT'));
 }
 
@@ -102,7 +103,7 @@ function rundownPath(file) {
 // Opens a folder (or URL) with the OS default handler. execFile runs no
 // shell, so the path cannot inject commands; errors are logged.
 function openFolderInOS(folder) {
-  const logger = require('./logger.js'); // lazy: needs global config
+  const logger = require('./logger.js'); // lazy: needs config.json loaded
   const opener = { darwin: 'open', win32: 'explorer', linux: 'xdg-open' }[process.platform];
   if (!opener) {
     logger.error('Unknown operating system: ' + process.platform);

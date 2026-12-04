@@ -2,6 +2,7 @@
 // so none of those functions can be used here!
 const fs = require('fs');
 const path = require('path');
+const { config, replaceConfig, setConfigFile } = require('./spx_config.js');
 
 module.exports = {
 
@@ -90,7 +91,7 @@ module.exports = {
                     cfg.warning = "GENERATED DEFAULT CONFIG. Modifications done in the SPX will overwrite this file.";
                     cfg.copyright = "(c) 2020- SPX Graphics (https://spxgraphics.com)";
                     cfg.updated = new Date().toISOString();
-                    global.config = cfg; // <---- config to global scope
+                    replaceConfig(cfg); // <---- the running config
                     let filedata = JSON.stringify(cfg, null, 2);
                     fs.writeFileSync(CONFIG_FILE, filedata, 'utf8', function (err) {
                     if (err){
@@ -101,21 +102,21 @@ module.exports = {
                     });
                 } else {
                     let configFileStr = fs.readFileSync(CONFIG_FILE);
-                    global.config = JSON.parse(configFileStr);
+                    replaceConfig(JSON.parse(configFileStr));
                 }
 
                 // folderchecks (improved in 1.0.15)
-                let CurrentLogFolder = global.config.general.logfolder || CURRENT_FOLDER + '/LOG'
-                let CurrentDataRootF = global.config.general.dataroot || CURRENT_FOLDER + '/DATAROOT'
+                let CurrentLogFolder = config.general.logfolder || CURRENT_FOLDER + '/LOG'
+                let CurrentDataRootF = config.general.dataroot || CURRENT_FOLDER + '/DATAROOT'
                 this.makeFolderIfNotExist(CurrentLogFolder);
                 this.makeFolderIfNotExist(CurrentDataRootF);
-                global.configfileref =  CONFIG_FILE;
+                setConfigFile(CONFIG_FILE);
                 resolve()
             }
             catch (error) {
                 let msg = 'CATASTROPHIC FAILURE WHILE INITIALIZING SPX CONFIG, CANNOT CONTINUE. You can remove config.json and SPX will recreate one with defaults at startup.' + error;
                 console.log(msg);  // note, LOGGER is not necessarily initialized yet.
-                global.configfileref = "";
+                setConfigFile("");
                 return
             }
         });

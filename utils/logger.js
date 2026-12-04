@@ -1,6 +1,7 @@
 // Import modules
 const path = require('path')
 const { createLogger, format, transports } = require('winston');
+const { config } = require('./spx_config.js');
 const { combine, timestamp, label, printf } = format;
 
 const myFormat = printf(({ level, message, label, timestamp }) => {

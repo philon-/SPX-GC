@@ -7,6 +7,8 @@ const router = createRouter();
 const path = require('path');
 const fs = require('fs');
 const logger = require('../utils/logger');
+const { config, configFile } = require('../utils/spx_config.js');
+const io = require('../utils/spx_io.js'); // io.emit(), io.server()
 logger.debug('Application-route loading...');
 const spx = require('../utils/spx_server_functions.js');
 const PlayoutCCG = require('../utils/playout_casparCG.js');
@@ -91,12 +93,12 @@ router.get(['/renderer/index.html', '/renderer'], function (req, res) {
 	let hideCursor = false;
 
 	// Added in 1.3.0
-	if (global.config.general.hideRendererCursor && global.config.general.hideRendererCursor == true) {
+	if (config.general.hideRendererCursor && config.general.hideRendererCursor == true) {
 		hideCursor = true;
 	}
 
 	// Added in 1.3.0
-	let outputSize = getResolutionFromConfig(global.config, req.query);
+	let outputSize = getResolutionFromConfig(config, req.query);
 
 	res.render('view-renderer', {
 		layout: false,
@@ -108,7 +110,7 @@ router.get(['/renderer/index.html', '/renderer'], function (req, res) {
 
 router.get('/renderer/scalable', function (req, res) {
 	// Added in 1.3.0
-	let outputSize = getResolutionFromConfig(global.config, req.query);
+	let outputSize = getResolutionFromConfig(config, req.query);
 	res.render('view-rendererscalable', {
 		layout: false,
 		width: outputSize.width,
@@ -118,7 +120,7 @@ router.get('/renderer/scalable', function (req, res) {
 
 router.get('/renderwindow/:type', function (req, res) {
 	// Added in 1.3.0
-	let outputSize = getResolutionFromConfig(global.config, req.query);
+	let outputSize = getResolutionFromConfig(config, req.query);
 	let viewFile = '';
 	viewFile = 'view-rendererscalable';
 
@@ -180,14 +182,14 @@ router.post('/saveauthpolicy', async function (req, res) {
 }); // post /saveauthpolicy end
 
 router.get('/config', spxAuth.CheckLogin, async (req, res) => {
-	// show application config (send global.config as "config" data to the view, see options object below)
+	// show application config (send the running config as "config" data to the view, see options object below)
 	let recents = config.general.recents || [] // added in 1.1.0
 	let disableConfigUI = config.general.disableConfigUI || false // added in 1.1.1
 	res.render('view-appconfig', {
 		layout: false,
 		config: config,
 		user: req.session.user,
-		configfile: configfileref,
+		configfile: configFile(),
 		recents: recents,
 		disableConfigUI: disableConfigUI
 	});
@@ -203,7 +205,7 @@ router.post('/config', spxAuth.CheckLogin, async (req, res) => {
 		logger.warn('router.post/config - refused a config without general settings.');
 		return res.status(400).send('Config must have general settings.');
 	}
-	logger.debug('Saving config file ' + global.configfileref + '...');
+	logger.debug('Saving config file ' + configFile() + '...');
 	try {
 		await updateConfig((current) => {
 			const next = configFromPage(req.body, current);
@@ -764,7 +766,7 @@ router.get('/gc/:foldername/:filename/:mode?', spxAuth.CheckLogin, async (req, r
 	csvFileList = JSON.stringify(spx.GetFilesAndFolders(path.resolve(spx.getStartUpFolder(), 'ASSETS', 'csv'), 'csv'));
 
 	// Added in 1.3.0
-	let outputSize = getResolutionFromConfig(global.config, req.query);
+	let outputSize = getResolutionFromConfig(config, req.query);
 
 	let recents = config.general.recents || [] // added in 1.1.0
 	let preview = config.general.preview || 'none' // added in 1.1.0

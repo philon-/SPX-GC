@@ -29,6 +29,7 @@ const fs = require('fs');
 const path = require('path');
 const cors = require('cors');
 const logger = require('./logger.js');
+const { config } = require('./spx_config.js');
 
 // Endpoints that templates and renderers call. Renderers (OBS, CasparCG)
 // have no login session and may run from another origin, so these stay
@@ -47,7 +48,7 @@ const TEMPLATE_ENDPOINTS = new Set([
 const LOG_LEVELS = new Set(['error', 'warn', 'info', 'verbose', 'debug']);
 
 function general() {
-  return (global.config && global.config.general) || {};
+  return config.general || {};
 }
 
 function header(req, name) {

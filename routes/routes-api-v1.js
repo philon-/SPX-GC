@@ -16,6 +16,8 @@ const path = require('path');
 const fs = require('fs');
 const moment = require('moment');
 const logger = require('../utils/logger');
+const { config } = require('../utils/spx_config.js');
+const io = require('../utils/spx_io.js'); // io.emit(), io.server()
 logger.debug('API-v1 route loading...');
 const spx = require('../utils/spx_server_functions.js');
 const xlsx = require('node-xlsx').default;
@@ -1138,7 +1140,7 @@ async function runRundownItemCommand({ project, rundown, datafile, itemID, comma
 // "open" also requires a connected controller.
 function rundownState(project, rundown) {
 	const current = rundownStore.current() || {};
-	const controllerConnected = [...io.sockets.sockets.values()].some(
+	const controllerConnected = [...io.server().sockets.sockets.values()].some(
 		(s) => String(s.SPXClientName || '').startsWith('SPX_CONTROLLER')
 	);
 	const isLoaded = current.project === project && current.rundown === rundown;
